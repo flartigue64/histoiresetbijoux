@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Judit création</title>
+<meta name="description" content="Votre panier — Atelier Fleur & Or, bijoux et couronnes de fleurs faits main.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;1,9..144,500&family=Jost:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+
+<header class="site-header">
+  <nav class="nav">
+    <a href="index.html" class="logo">Judit création</a>
+    <button class="nav-toggle" aria-label="Ouvrir le menu">
+      <span></span><span></span><span></span>
+    </button>
+    <ul class="nav-links">
+      <li><a href="index.html">Accueil</a></li>
+      <li><a href="boutique.html">Boutique</a></li>
+      <li><a href="contact.html">Contact</a></li>
+    </ul>
+    <div class="nav-actions">
+      <a href="panier.html" class="cart-link active">
+        Panier <span class="cart-count">0</span>
+      </a>
+    </div>
+  </nav>
+</header>
+
+<main>
+
+  <section class="page-hero">
+    <div class="container">
+      <span class="breadcrumb">Accueil / Panier</span>
+      <h1>Votre panier</h1>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container">
+
+      <!-- Panier vide -->
+      <div class="cart-empty" id="cart-empty" style="display:none;">
+        <p>Votre panier est vide pour le moment.</p>
+        <a href="boutique.html" class="btn btn-primary">Découvrir la boutique</a>
+      </div>
+
+      <!-- Panier avec articles -->
+      <div id="cart-full" style="display:none;">
+        <table class="cart-table">
+          <thead>
+            <tr>
+              <th>Produit</th>
+              <th>Prix</th>
+              <th>Quantité</th>
+              <th>Sous-total</th>
+            </tr>
+          </thead>
+          <tbody id="cart-body">
+            <!-- Lignes injectées par panier.js -->
+          </tbody>
+        </table>
+
+        <div class="cart-summary">
+
+          <div class="field">
+            <label for="commande-nom">Nom</label>
+            <input type="text" id="commande-nom" required placeholder="Votre nom">
+          </div>
+          <div class="field">
+            <label for="commande-email">E-mail</label>
+            <input type="email" id="commande-email" required placeholder="votre@email.fr">
+          </div>
+          <div class="field">
+            <label for="commande-adresse">Adresse de livraison</label>
+            <textarea id="commande-adresse" required placeholder="Votre adresse complète"></textarea>
+          </div>
+
+          <div class="cart-summary-row">
+            <span>Sous-total</span>
+            <span id="cart-subtotal">0,00 €</span>
+          </div>
+          <div class="cart-summary-row">
+            <span>Livraison</span>
+            <span id="cart-shipping">0,00 €</span>
+          </div>
+          <div class="cart-summary-row cart-summary-total">
+            <span>Total</span>
+            <span id="cart-total">0,00 €</span>
+          </div>
+
+          <button type="button" class="btn btn-gold" id="btn-commander" style="width:100%; justify-content:center; margin-top:20px;">Passer la commande</button>
+          <p class="form-note" id="commande-erreur" style="display:none; color:#b3261e;"></p>
+          <p class="form-success" id="commande-success" style="display:none;">Merci ! Votre commande a bien été enregistrée, je vous recontacte rapidement pour la confirmer.</p>
+
+          <a href="boutique.html" class="btn btn-outline" style="width:100%; justify-content:center; margin-top:12px;">Continuer mes achats</a>
+        </div>
+      </div>
+
+      <!-- Confirmation après commande -->
+      <div class="cart-empty" id="cart-success" style="display:none;">
+        <h2>Merci pour votre commande !</h2>
+        <p style="color:#2e7d32; font-weight:500;">
+          Votre commande a bien été enregistrée. Un e-mail de confirmation vous a été envoyé,
+          et je vous recontacte rapidement pour la valider.
+        </p>
+        <a href="boutique.html" class="btn btn-primary">Retour à la boutique</a>
+      </div>
+
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="container">
+    <div class="footer-grid">
+      <div>
+        <div class="footer-logo">Judit création</div>
+        <p>Bijoux et couronnes de fleurs faits main, composés à Pau et expédiés partout en France.</p>
+      </div>
+      <div>
+        <h4>Boutique</h4>
+        <ul>
+          <li><a href="boutique.html?categorie=bijoux">Bijoux</a></li>
+          <li><a href="boutique.html?categorie=couronnes">Couronnes de fleurs</a></li>
+          <li><a href="boutique.html">Toute la collection</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>L'atelier</h4>
+        <ul>
+          <li><a href="contact.html">Contact</a></li>
+          <li><a href="mentions-legales.html">Mentions légales</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Suivez l'atelier</h4>
+        <ul>
+          <li><a href="#">Instagram</a></li>
+          <li><a href="#">Pinterest</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>&copy; 2026 Judit création. Tous droits réservés.</span>
+      <span>Site réalisé à Pau, France</span>
+    </div>
+  </div>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+
+<script src="assets/js/produits.js"></script>
+<script src="assets/js/main.js"></script>
+<script src="assets/js/panier.js"></script>
+</body>
+</html>

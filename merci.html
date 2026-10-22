@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Merci — Judit création</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;1,9..144,500&family=Jost:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+
+<header class="site-header">
+  <nav class="nav">
+    <a href="index.html" class="logo">Judit création</a>
+    <button class="nav-toggle" aria-label="Ouvrir le menu">
+      <span></span><span></span><span></span>
+    </button>
+    <ul class="nav-links">
+      <li><a href="index.html">Accueil</a></li>
+      <li><a href="boutique.html">Boutique</a></li>
+      <li><a href="contact.html">Contact</a></li>
+    </ul>
+    <div class="nav-actions">
+      <a href="panier.html" class="cart-link">
+        Panier <span class="cart-count">0</span>
+      </a>
+    </div>
+  </nav>
+</header>
+
+<main>
+
+  <section class="page-hero">
+    <div class="container">
+      <span class="breadcrumb">Accueil / Merci</span>
+      <h1>Merci pour votre commande</h1>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container">
+      <div class="cart-empty">
+        <p class="form-success" style="display:block;">
+          Votre paiement a bien été reçu. Un e-mail de confirmation vous est envoyé,
+          et je prépare votre commande avec soin.
+        </p>
+        <p id="merci-reference" style="display:none;"></p>
+        <a href="boutique.html" class="btn btn-primary">Retourner à la boutique</a>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="container">
+    <div class="footer-bottom">
+      <span>&copy; 2026 Judit création. Tous droits réservés.</span>
+      <span>Site réalisé à Pau, France</span>
+    </div>
+  </div>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="assets/js/produits.js"></script>
+<script src="assets/js/main.js"></script>
+<script>
+  // Étape 7 du schéma : la cliente revient de Stripe. On vide le panier
+  // seulement ici, car c'est la preuve qu'elle a terminé le paiement.
+  quandPret(() => {
+    const sessionId = new URLSearchParams(window.location.search).get("session_id");
+    if (sessionId) {
+      localStorage.removeItem(PANIER_KEY);
+      majCompteurPanier();
+    }
+  });
+</script>
+</body>
+</html>

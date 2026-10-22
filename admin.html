@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gestion des produits — Judit création</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;1,9..144,500&family=Jost:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/style.css">
+<style>
+  /* Styles propres à la page d'admin, en complément de style.css */
+  .admin-wrap { max-width: 720px; margin: 0 auto; }
+  .admin-card { background: #fff; border: 1px solid rgba(0,0,0,.08); border-radius: 10px; padding: 32px; margin-bottom: 40px; }
+  .login-wrap { max-width: 380px; margin: 60px auto; }
+  .detail-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; margin-bottom: 8px; align-items: center; }
+  .detail-row input { width: 100%; }
+  .btn-supprimer-detail { background: none; border: none; cursor: pointer; font-size: 16px; color: #b3261e; padding: 6px 10px; }
+  .btn-sm { padding: 6px 14px; font-size: 13px; }
+  .btn-supprimer { background: none; border: 1px solid #b3261e; color: #b3261e; }
+  .btn-supprimer:hover { background: #b3261e; color: #fff; }
+  .admin-actions { display: flex; gap: 8px; white-space: nowrap; }
+  .admin-top-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+  .form-actions-row { display: flex; gap: 12px; align-items: center; margin-top: 8px; }
+  #image-preview-wrap { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+  #image-preview { max-width: 180px; max-height: 180px; object-fit: cover; border-radius: 8px; border: 1px solid rgba(0,0,0,.08); }
+</style>
+</head>
+<body>
+
+<header class="site-header">
+  <nav class="nav">
+    <a href="index.html" class="logo">Judit création</a>
+    <ul class="nav-links" style="position:static; display:flex; flex-direction:row;">
+      <li><a href="index.html">Retour au site</a></li>
+    </ul>
+  </nav>
+</header>
+
+<main>
+  <section class="page-hero">
+    <div class="container">
+      <span class="breadcrumb">Espace privé</span>
+      <h1>Gestion des produits</h1>
+      <p>Ajoutez, modifiez ou retirez une pièce de la boutique. Les changements apparaissent immédiatement sur le site.</p>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container">
+
+      <!-- Connexion -->
+      <div class="login-wrap" id="admin-login">
+        <div class="admin-card">
+          <h2>Connexion</h2>
+          <hr class="divider">
+          <form class="form-grid" id="login-form">
+            <div class="field">
+              <label for="login-email">E-mail</label>
+              <input type="email" id="login-email" required placeholder="votre@email.fr">
+            </div>
+            <div class="field">
+              <label for="login-password">Mot de passe</label>
+              <input type="password" id="login-password" required placeholder="Votre mot de passe">
+            </div>
+            <button type="submit" class="btn btn-gold">Se connecter</button>
+            <p class="form-note" id="login-erreur" style="display:none; color:#b3261e;"></p>
+          </form>
+        </div>
+      </div>
+
+      <!-- Panneau d'administration -->
+      <div class="admin-wrap" id="admin-panel" style="display:none;">
+
+        <div class="admin-top-row">
+          <span></span>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-logout">Se déconnecter</button>
+        </div>
+
+        <div class="admin-card">
+          <h2 id="form-titre">Ajouter un produit</h2>
+          <hr class="divider">
+          <form class="form-grid" id="produit-form">
+
+            <div class="field">
+              <label for="produit-nom-input">Nom du produit</label>
+              <input type="text" id="produit-nom-input" required placeholder="Ex : Collier Aurore">
+            </div>
+
+            <div class="field">
+              <label for="produit-slug-input">Identifiant web (slug)</label>
+              <input type="text" id="produit-slug-input" required placeholder="Ex : collier-aurore">
+              <p class="form-note">Utilisé dans l'adresse de la fiche produit. Rempli automatiquement à partir du nom, modifiable si besoin. Ne pas changer le slug d'un produit déjà en ligne : ça change son adresse.</p>
+            </div>
+
+            <div class="field">
+              <label for="produit-categorie-input">Catégorie</label>
+              <select id="produit-categorie-input" required>
+                <option value="bijoux">Bijoux</option>
+                <option value="couronnes">Couronnes de fleurs</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="produit-prix-input">Prix (€)</label>
+              <input type="number" id="produit-prix-input" required min="0" step="0.01" placeholder="Ex : 32.00">
+            </div>
+
+            <div class="field">
+              <label for="produit-tag-input">Étiquette (facultatif)</label>
+              <input type="text" id="produit-tag-input" placeholder="Ex : Nouveauté — laisser vide sinon">
+              <p class="form-note">Les produits avec une étiquette apparaissent en priorité dans « Les pièces du moment » sur l'accueil.</p>
+            </div>
+
+            <div class="field">
+              <label for="produit-image-input">Photo du produit</label>
+              <input type="file" id="produit-image-input" accept="image/*">
+              <p class="form-note">JPG, PNG ou WebP, 5 Mo maximum. Lors d'une modification, laissez ce champ vide pour garder la photo actuelle.</p>
+              <div id="image-preview-wrap" style="display:none; margin-top:10px;">
+                <img id="image-preview" src="" alt="Aperçu de la photo du produit">
+                <button type="button" class="btn btn-outline btn-sm" id="btn-supprimer-image">Retirer la photo</button>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="produit-description-input">Description</label>
+              <textarea id="produit-description-input" required placeholder="Description affichée sur la fiche produit"></textarea>
+            </div>
+
+            <div class="field">
+              <label>Détails (matière, longueur, entretien...)</label>
+              <div id="details-rows"></div>
+              <button type="button" class="btn btn-outline btn-sm" id="btn-ajouter-detail" style="margin-top:4px;">+ Ajouter une ligne</button>
+            </div>
+
+            <div class="form-actions-row">
+              <button type="submit" class="btn btn-primary">Enregistrer</button>
+              <button type="button" class="btn btn-outline" id="btn-annuler-edition" style="display:none;">Annuler la modification</button>
+            </div>
+            <p class="form-note" id="produit-form-erreur" style="display:none; color:#b3261e;"></p>
+          </form>
+        </div>
+
+        <div class="admin-card">
+          <h2>Produits en ligne</h2>
+          <hr class="divider">
+          <div id="liste-produits">
+            <p>Chargement...</p>
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="container">
+    <div class="footer-bottom">
+      <span>&copy; 2026 Judit création. Tous droits réservés.</span>
+      <span>Site réalisé à Pau, France</span>
+    </div>
+  </div>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="assets/js/produits.js"></script>
+<script src="assets/js/main.js"></script>
+<script src="assets/js/admin.js"></script>
+</body>
+</html>

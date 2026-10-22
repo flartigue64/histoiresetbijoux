@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Judit création — Bijoux et couronnes de fleurs faits main</title>
+<meta name="description" content="Bijoux fins et couronnes de fleurs séchées, composés à la main en petite série. Découvrez la collection Judit création.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;1,9..144,500&family=Jost:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+
+<header class="site-header">
+  <nav class="nav">
+    <a href="index.html" class="logo">Judit création</a>
+    <button class="nav-toggle" aria-label="Ouvrir le menu">
+      <span></span><span></span><span></span>
+    </button>
+    <ul class="nav-links">
+      <li><a href="index.html" class="active">Accueil</a></li>
+      <li><a href="boutique.html">Boutique</a></li>
+      <li><a href="contact.html">Contact</a></li>
+    </ul>
+    <div class="nav-actions">
+      <a href="panier.html" class="cart-link">
+        Panier <span class="cart-count">0</span>
+      </a>
+    </div>
+  </nav>
+</header>
+
+<main>
+
+  <!-- HERO -->
+  <section class="hero">
+    <div class="container hero-grid">
+      <div class="hero-text">
+        <span class="hero-eyebrow">Atelier Judit création</span>
+        <h1>Des bijoux et des couronnes composés à la main, brin par brin.</h1>
+        <p>Chaque pièce naît en petite série : bijoux travaillés finement et fleurs séchées composées pour durer. De quoi habiller vos journées comme vos cérémonies.</p>
+        <div class="hero-cta">
+          <a href="boutique.html" class="btn btn-primary">Voir la boutique</a>
+        </div>
+      </div>
+      <div class="hero-visual">
+        <!-- Montage diagonal : bijou favori + couronne favorite (rempli par accueil.js) -->
+        <div class="placeholder-photo" id="visuel-hero"><span>Couronne Éclat Doré</span></div>
+        <div class="hero-badge">
+          <strong>+ de 8 pièces</strong>
+          <small>composées à la main depuis 2026</small>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CATEGORIES -->
+  <section class="section-tight">
+    <div class="container split">
+      <div class="split-visual">
+        <!-- Bijou favori (rempli par accueil.js) -->
+        <div class="placeholder-photo" id="visuel-bijoux"><span>Collection Bijoux</span></div>
+      </div>
+      <div>
+        <h2>Bijoux</h2>
+        <hr class="divider">
+        <p>Colliers, bracelets, boucles et bagues pensés pour s'empiler et se porter au quotidien.</p>
+        <a href="boutique.html?categorie=bijoux" class="btn btn-outline">Découvrir les bijoux</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="section-tight">
+    <div class="container split reverse">
+      <div class="split-visual">
+        <!-- Couronne favorite (rempli par accueil.js) -->
+        <div class="placeholder-photo" id="visuel-couronnes"><span>Collection Couronnes</span></div>
+      </div>
+      <div>
+        <h2>Couronnes de fleurs</h2>
+        <hr class="divider">
+        <p>Fleurs séchées et stabilisées assemblées à la main sur une base souple et ajustable, pour les journées de fête comme pour le jour J.</p>
+        <a href="boutique.html?categorie=couronnes" class="btn btn-outline">Découvrir les couronnes</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- PRODUITS VEDETTES -->
+  <section class="section">
+    <div class="container">
+      <div class="section-header">
+        <div>
+          <h2>Les pièces du moment</h2>
+          <p>Une sélection de nos créations les plus portées.</p>
+        </div>
+        <a href="boutique.html" class="btn btn-outline">Toute la boutique</a>
+      </div>
+      <div class="product-grid" id="featured-grid"></div>
+    </div>
+  </section>
+
+  <!-- VALEURS -->
+  <section class="section section-pine">
+    <div class="container">
+      <div class="section-header">
+        <div>
+          <h2>Ce qui guide l'atelier</h2>
+        </div>
+      </div>
+      <div class="values-grid">
+        <div class="value-item">
+          <h3>Fait main, en petite série</h3>
+          <p>Chaque pièce est composée à la main, ce qui explique les légères variations d'une création à l'autre.</p>
+        </div>
+        <div class="value-item">
+          <h3>Matières choisies</h3>
+          <p>Matière bijoux et fleurs séchées ou stabilisées sélectionnées pour leur tenue dans le temps.</p>
+        </div>
+        <div class="value-item">
+          <h3>Sur-mesure possible</h3>
+          <p>Pour les mariages et grandes occasions, l'atelier compose aussi des pièces sur commande.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- NEWSLETTER
+  <section class="section-tight">
+    <div class="container">
+      <div class="split">
+        <div>
+          <h2>Restez informée des nouvelles collections</h2>
+          <p>Une note par mois, pas plus : nouveautés, séries limitées et coulisses de l'atelier.</p>
+          <form class="newsletter-form newsletter">
+            <input type="email" required placeholder="Votre adresse e-mail">
+            <button type="submit" class="btn btn-gold">S'inscrire</button>
+          </form>
+          <p class="form-note newsletter-message" style="display:none;"></p>
+        </div>
+        <div class="split-visual">
+          <div class="placeholder-photo"><span>Atelier</span></div>
+        </div>
+      </div>
+    </div>
+  </section> -->
+
+</main>
+
+<footer class="site-footer">
+  <div class="container">
+    <div class="footer-grid">
+      <div>
+        <div class="footer-logo">Judit création</div>
+        <p>Bijoux et couronnes de fleurs faits main, composés à Pau et expédiés partout en France.</p>
+      </div>
+      <div>
+        <h4>Boutique</h4>
+        <ul>
+          <li><a href="boutique.html?categorie=bijoux">Bijoux</a></li>
+          <li><a href="boutique.html?categorie=couronnes">Couronnes de fleurs</a></li>
+          <li><a href="boutique.html">Toute la collection</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>L'atelier</h4>
+        <ul>
+          <li><a href="contact.html">Contact</a></li>
+          <li><a href="mentions-legales.html">Mentions légales</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Suivez l'atelier</h4>
+        <ul>
+          <li><a href="#">Instagram</a></li>
+          <li><a href="#">Pinterest</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>&copy; 2026 Judit création. Tous droits réservés.</span>
+      <span>Site réalisé à Pau, France</span>
+    </div>
+  </div>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="assets/js/produits.js"></script>
+<script src="assets/js/main.js"></script>
+<script src="assets/js/accueil.js"></script>
+</body>
+</html>

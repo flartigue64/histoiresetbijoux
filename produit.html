@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fiche produit — Judit création</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;1,9..144,500&family=Jost:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+
+<header class="site-header">
+  <nav class="nav">
+    <a href="index.html" class="logo">Judit création</a>
+    <button class="nav-toggle" aria-label="Ouvrir le menu">
+      <span></span><span></span><span></span>
+    </button>
+    <ul class="nav-links">
+      <li><a href="index.html">Accueil</a></li>
+      <li><a href="boutique.html" class="active">Boutique</a></li>
+      <li><a href="contact.html">Contact</a></li>
+    </ul>
+    <div class="nav-actions">
+      <a href="panier.html" class="cart-link">
+        Panier <span class="cart-count">0</span>
+      </a>
+    </div>
+  </nav>
+</header>
+
+<main>
+
+  <section class="section">
+    <div class="container">
+      <div class="breadcrumb"><a href="boutique.html">Boutique</a> / <span id="fil-ariane-nom"></span></div>
+
+      <div class="product-detail">
+        <div class="product-gallery">
+          <div class="placeholder-photo" id="produit-photo"></div>
+        </div>
+
+        <div class="product-info">
+          <div class="product-cat" id="produit-categorie"></div>
+          <h1 id="produit-nom"></h1>
+          <div class="price" id="produit-prix"></div>
+          <p id="produit-description"></p>
+
+          <div class="qty-row">
+            <div class="qty-control">
+              <button type="button" id="qty-moins" aria-label="Diminuer la quantité">−</button>
+              <input type="number" id="qty-input" value="1" min="1">
+              <button type="button" id="qty-plus" aria-label="Augmenter la quantité">+</button>
+            </div>
+            <button class="btn btn-primary" id="add-to-cart-detail" data-add-to-cart="">
+              Ajouter au panier
+            </button>
+          </div>
+
+          <div class="product-meta">
+            <dl id="produit-details"></dl>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section-tight">
+    <div class="container">
+      <div class="section-header">
+        <div>
+          <h2>Vous aimerez aussi</h2>
+        </div>
+      </div>
+      <div class="product-grid" id="related-grid"></div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="container">
+    <div class="footer-grid">
+      <div>
+        <div class="footer-logo">Judit création</div>
+        <p>Bijoux et couronnes de fleurs faits main, composés à Pau et expédiés partout en France.</p>
+      </div>
+      <div>
+        <h4>Boutique</h4>
+        <ul>
+          <li><a href="boutique.html?categorie=bijoux">Bijoux</a></li>
+          <li><a href="boutique.html?categorie=couronnes">Couronnes de fleurs</a></li>
+          <li><a href="boutique.html">Toute la collection</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>L'atelier</h4>
+        <ul>
+          <li><a href="a-propos.html">Notre histoire</a></li>
+          <li><a href="contact.html">Contact</a></li>
+          <li><a href="mentions-legales.html">Mentions légales</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Suivez l'atelier</h4>
+        <ul>
+          <li><a href="#">Instagram</a></li>
+          <li><a href="#">Pinterest</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>&copy; 2026 Judit création. Tous droits réservés.</span>
+      <span>Site réalisé à Pau, France</span>
+    </div>
+  </div>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="assets/js/produits.js"></script>
+<script src="assets/js/main.js"></script>
+<script src="assets/js/produit-detail.js"></script>
+</body>
+</html>
