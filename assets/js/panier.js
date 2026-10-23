@@ -1,10 +1,15 @@
 /**
  * panier.js
  * Utilisé uniquement par panier.html.
- * Construit le tableau du panier à partir de localStorage + du catalogue PRODUITS,
- * enregistre la commande dans Supabase puis envoie les e-mails via EmailJS
- * (un pour l'atelier, un de confirmation pour la cliente).
- * Pas de paiement pour l'instant (démo).
+ * Construit le tableau du panier à partir de localStorage + du catalogue PRODUITS.
+ *
+ * Parcours de commande avec Stripe Checkout (mode test) :
+ *   1. La commande est enregistrée dans Supabase avec le statut "en_attente".
+ *   2. La fonction Supabase "creer-paiement" crée la session Stripe (montant recalculé
+ *      côté serveur) et on redirige la cliente vers la page de paiement Stripe.
+ *   3. Au retour (?paiement=ok&session_id=...), la fonction "verifier-paiement" interroge
+ *      Stripe : seulement si le paiement est confirmé, on envoie les e-mails (EmailJS)
+ *      et on vide le panier.
  */
 
 const FRAIS_LIVRAISON = 4.9;
@@ -61,7 +66,8 @@ function rendrePanier() {
   majCompteurPanier();
   let panier = lirePanier();
 
-  // Un produit vendu entre-temps a été supprimé de la base : on le retire du panier.
+  // Les produits commandés restent dans la base. On retire seulement du panier
+  // ceux qui n'existent plus au catalogue (supprimés manuellement par l'atelier).
   const lignesValides = panier.filter((l) => trouverProduit(l.id));
   if (lignesValides.length !== panier.length) {
     ecrirePanier(lignesValides);
@@ -89,6 +95,14 @@ function rendrePanier() {
   document.getElementById("cart-total").textContent = formaterPrix(total);
 }
 
+/* Affiche une seule des zones de la page (panier, vide, vérification, succès) */
+function afficherEtat(idVisible) {
+  ["cart-empty", "cart-full", "cart-verification", "cart-success"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = id === idVisible ? "block" : "none";
+  });
+}
+
 /* ---------- E-mails (EmailJS) ---------- */
 async function envoyerEmails(params) {
   emailjs.init({ publicKey: EMAILJS_PUBLIC_KEY });
@@ -108,7 +122,7 @@ async function envoyerEmails(params) {
   return resultats.some((r) => r.status === "fulfilled");
 }
 
-/* ---------- Validation et enregistrement de la commande ---------- */
+/* ---------- Étape 1 : enregistrement de la commande puis paiement Stripe ---------- */
 async function passerCommande() {
   const champNom = document.getElementById("commande-nom");
   const champEmail = document.getElementById("commande-email");
@@ -134,7 +148,7 @@ async function passerCommande() {
   const { sousTotal, livraison, total } = calculerTotaux(panier);
   const libelleOriginal = bouton.textContent;
   bouton.disabled = true;
-  bouton.textContent = "Envoi de la commande...";
+  bouton.textContent = "Préparation du paiement...";
 
   const afficherErreur = (message) => {
     erreurEl.textContent = message;
@@ -146,7 +160,8 @@ async function passerCommande() {
   // On génère l'id nous-mêmes : la base interdit la lecture publique des commandes.
   const commandeId = crypto.randomUUID();
 
-  // 1) Enregistrement de la commande
+  // 1) Enregistrement de la commande (statut "en_attente", imposé côté base).
+  //    Les montants sont indicatifs : le serveur les recalcule avec les vrais prix.
   const { error: erreurCommande } = await supabaseClient.from("commandes").insert({
     id: commandeId,
     nom_client: nom,
@@ -181,39 +196,110 @@ async function passerCommande() {
     return;
   }
 
-  // 2) E-mails (texte des articles identique à l'ancien webhook)
-  const articles = lignes
-    .map((l) =>
-      `- ${l.nom_produit} × ${l.quantite} (${formaterPrix(l.prix_unitaire)} l'unité) = ${formaterPrix(l.prix_unitaire * l.quantite)}`
-    )
-    .join("\n");
-
-  const emailOk = await envoyerEmails({
-    commande_id: commandeId,
-    nom: nom,
-    email_client: email,
-    adresse: adresse,
-    articles: articles,
-    sous_total: formaterPrix(sousTotal),
-    livraison: formaterPrix(livraison),
-    total: formaterPrix(total),
-    prefixe_test: "",
+  // 2) Création de la session de paiement Stripe côté serveur
+  bouton.textContent = "Redirection vers le paiement...";
+  const { data, error } = await supabaseClient.functions.invoke("creer-paiement", {
+    body: { commande_id: commandeId },
   });
 
-  // 3) Succès : la commande est enregistrée, on vide le panier
+  if (error || !data || !data.url) {
+    console.error("Erreur de création du paiement :", error, data);
+    afficherErreur("Le paiement n'a pas pu démarrer, merci de réessayer.");
+    return;
+  }
+
+  // 3) Redirection vers la page de paiement sécurisée Stripe
+  window.location.href = data.url;
+}
+
+/* ---------- Étape 2 : retour de Stripe, vérification puis e-mails ---------- */
+async function terminerApresPaiement(sessionId) {
+  afficherEtat("cart-verification");
+  const message = document.getElementById("verification-message");
+  const lienRetour = document.getElementById("verification-retour");
+
+  const { data, error } = await supabaseClient.functions.invoke("verifier-paiement", {
+    body: { session_id: sessionId },
+  });
+
+  if (error || !data || !data.paye) {
+    console.error("Paiement non confirmé :", error, data);
+    message.textContent =
+      "Votre paiement n'a pas pu être confirmé. Si vous avez été débité(e), contactez-moi : je retrouverai votre commande.";
+    lienRetour.style.display = "inline-flex";
+    return;
+  }
+
+  const c = data.commande;
+  const cleEmails = "emails_envoyes_" + c.id;
+  let dejaEnvoyes = false;
+  try {
+    dejaEnvoyes = !!localStorage.getItem(cleEmails);
+  } catch (e) {}
+
+  let emailOk = true;
+  if (!dejaEnvoyes) {
+    const articles = data.lignes
+      .map((l) => {
+        const pu = Number(l.prix_unitaire);
+        return `- ${l.nom_produit} × ${l.quantite} (${formaterPrix(pu)} l'unité) = ${formaterPrix(pu * l.quantite)}`;
+      })
+      .join("\n");
+
+    emailOk = await envoyerEmails({
+      commande_id: c.id,
+      nom: c.nom_client,
+      email_client: c.email_client,
+      adresse: c.adresse,
+      articles: articles,
+      sous_total: formaterPrix(Number(c.sous_total)),
+      livraison: formaterPrix(Number(c.livraison)),
+      total: formaterPrix(Number(c.total)),
+      prefixe_test: "",
+    });
+
+    if (emailOk) {
+      try {
+        localStorage.setItem(cleEmails, "1");
+      } catch (e) {}
+    } else {
+      console.warn("Paiement confirmé, mais aucun e-mail n'a pu être envoyé.");
+    }
+  }
+
+  // Paiement confirmé : on vide le panier et on affiche le succès
   ecrirePanier([]);
   majCompteurPanier();
-  document.getElementById("cart-full").style.display = "none";
-  document.getElementById("cart-empty").style.display = "none";
-  document.getElementById("cart-success").style.display = "block";
+  afficherEtat("cart-success");
 
-  if (!emailOk) {
-    console.warn("Commande enregistrée, mais aucun e-mail n'a pu être envoyé.");
-  }
+  // On nettoie l'adresse, sauf si les e-mails ont échoué (un rechargement permettra de réessayer)
+  if (emailOk) history.replaceState(null, "", "panier.html");
 }
 
 quandPret(() => {
-  rendrePanier();
+  const params = new URLSearchParams(window.location.search);
+  const retour = params.get("paiement");
+  const sessionId = params.get("session_id");
+
+  if (retour === "ok" && sessionId) {
+    majCompteurPanier();
+    terminerApresPaiement(sessionId);
+  } else {
+    rendrePanier();
+    if (retour === "annule") {
+      const erreurEl = document.getElementById("commande-erreur");
+      if (erreurEl) {
+        erreurEl.textContent = "Paiement annulé : votre panier est conservé, vous pouvez réessayer.";
+        erreurEl.style.display = "block";
+      }
+      history.replaceState(null, "", "panier.html");
+    }
+  }
+
+  // Retour arrière depuis Stripe : on recharge pour réactiver le bouton
+  window.addEventListener("pageshow", (e) => {
+    if (e.persisted) window.location.reload();
+  });
 
   document.getElementById("btn-commander")?.addEventListener("click", passerCommande);
 
