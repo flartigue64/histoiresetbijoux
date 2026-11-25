@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://ylqfehmmqsvmidycttfj.supabase.co; connect-src 'self' https://ylqfehmmqsvmidycttfj.supabase.co wss://ylqfehmmqsvmidycttfj.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="no-referrer">
-<title>Gestion des produits — Judit création</title>
+<title>Gestion de la boutique — Judit création</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -30,12 +30,34 @@
   .admin-item summary { cursor: pointer; }
   .admin-item p, .admin-item ul { margin: 8px 0 0; }
   .admin-statut { font-size: 13px; padding: 2px 8px; border-radius: 10px; background: #eee; }
-  .admin-statut-payee { background: #e3f1e4; color: #2e7d32; }
+  .admin-statut-payee { background: #e3f1e4; color: #2e6b3f; }
+  .admin-statut-preparee { background: #f3ead8; color: #7e5f33; }
+  .admin-statut-expediee { background: #e2e8f3; color: #34507a; }
+  .suivi-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+  .suivi-form .field label { margin-bottom: 4px; }
+  .suivi-form .field input, .suivi-form .field select { padding: 9px 10px; }
+  .admin-head-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .admin-head-row select { padding: 8px 10px; border: 1px solid var(--line); background: var(--white); font-family: var(--font-body); }
+  .export-row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .stats-total { font-size: 1.05rem; }
+  .stats-total strong { font-family: var(--font-display); font-size: 1.8rem; color: var(--pine-deep); }
+  .stats-jours { display: flex; align-items: flex-end; gap: 2px; height: 110px; border-bottom: 1px solid var(--line); margin: 14px 0 26px; }
+  .stats-jours span { flex: 1; background: var(--gold); min-width: 2px; }
+  .stats-grille { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 24px; }
+  .stats-grille h3 { font-size: 1rem; }
+  .stats-barres { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: .88rem; }
+  .stats-barres li { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+  .stats-libelle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .stats-barre { height: 8px; background: var(--ivory-2); }
+  .stats-barre span { display: block; height: 100%; background: var(--pine-soft); }
+  .stats-valeur { font-variant-numeric: tabular-nums; color: var(--muted); }
+  @media (max-width: 640px) { .suivi-form { grid-template-columns: 1fr; } .admin-card { padding: 22px; } }
   #image-preview-wrap { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
   #image-preview { max-width: 180px; max-height: 180px; object-fit: cover; border-radius: 8px; border: 1px solid rgba(0,0,0,.08); }
 </style>
 </head>
 <body>
+<a class="skip-link" href="#contenu">Aller au contenu</a>
 
 <header class="site-header">
   <nav class="nav">
@@ -46,7 +68,7 @@
   </nav>
 </header>
 
-<main>
+<main id="contenu">
   <section class="page-hero">
     <div class="container">
       <span class="breadcrumb">Espace privé</span>
@@ -116,6 +138,12 @@
             </div>
 
             <div class="field">
+              <label for="produit-stock-input">Stock disponible</label>
+              <input type="number" id="produit-stock-input" min="0" max="9999" step="1" placeholder="Laisser vide si réalisé à la commande">
+              <p class="form-note">Diminue automatiquement à chaque commande payée. À 0, la pièce s'affiche « Épuisé » et ne peut plus être commandée.</p>
+            </div>
+
+            <div class="field">
               <label for="produit-tag-input">Étiquette (facultatif)</label>
               <input type="text" id="produit-tag-input" maxlength="40" placeholder="Ex : Nouveauté — laisser vide sinon">
               <p class="form-note">Les produits avec une étiquette apparaissent en priorité dans « Les pièces du moment » sur l'accueil.</p>
@@ -124,7 +152,7 @@
             <div class="field">
               <label for="produit-image-input">Photo du produit</label>
               <input type="file" id="produit-image-input" accept="image/jpeg,image/png,image/webp,image/avif,image/gif">
-              <p class="form-note">JPG, PNG, WebP, AVIF ou GIF, 5 Mo maximum. Lors d'une modification, laissez ce champ vide pour garder la photo actuelle.</p>
+              <p class="form-note">JPG, PNG, WebP, AVIF ou GIF. La photo est automatiquement redimensionnée et allégée (format WebP) avant l'envoi. Lors d'une modification, laissez ce champ vide pour garder la photo actuelle.</p>
               <div id="image-preview-wrap" style="display:none; margin-top:10px;">
                 <img id="image-preview" alt="Aperçu de la photo du produit">
                 <button type="button" class="btn btn-outline btn-sm" id="btn-supprimer-image">Retirer la photo</button>
@@ -159,12 +187,35 @@
         </div>
 
         <div class="admin-card">
-          <h2>Commandes</h2>
+          <div class="admin-head-row">
+            <h2 style="margin:0;">Commandes</h2>
+            <label for="filtre-commandes" class="sr-only">Commandes à afficher</label>
+            <select id="filtre-commandes">
+              <option value="a_traiter">À préparer / à expédier</option>
+              <option value="expediees">Expédiées</option>
+              <option value="payees">Toutes les commandes payées</option>
+              <option value="toutes">Toutes (y compris non payées)</option>
+            </select>
+          </div>
           <hr class="divider">
-          <label style="display:flex; gap:8px; align-items:center; margin-bottom:12px; font-size:.9rem;">
-            <input type="checkbox" id="filtre-commandes" checked> Afficher uniquement les commandes payées
-          </label>
+          <p class="form-note" id="commandes-resume" aria-live="polite"></p>
+          <datalist id="transporteurs">
+            <option value="Colissimo"></option>
+            <option value="Lettre suivie"></option>
+            <option value="Mondial Relay"></option>
+            <option value="Chronopost"></option>
+            <option value="Remise en main propre"></option>
+          </datalist>
           <div id="liste-commandes">
+            <p>Chargement...</p>
+          </div>
+        </div>
+
+        <div class="admin-card">
+          <h2>Avis clients</h2>
+          <hr class="divider">
+          <p class="form-note">Les avis déposés par les clientes n'apparaissent sur le site qu'après avoir cliqué sur « Publier ».</p>
+          <div id="liste-avis">
             <p>Chargement...</p>
           </div>
         </div>
@@ -174,6 +225,35 @@
           <hr class="divider">
           <div id="liste-messages">
             <p>Chargement...</p>
+          </div>
+        </div>
+
+        <div class="admin-card">
+          <div class="admin-head-row">
+            <h2 style="margin:0;">Visites du site</h2>
+            <label for="stats-periode" class="sr-only">Période</label>
+            <select id="stats-periode">
+              <option value="7">7 derniers jours</option>
+              <option value="30" selected>30 derniers jours</option>
+              <option value="90">90 derniers jours</option>
+            </select>
+          </div>
+          <hr class="divider">
+          <p class="form-note">Mesure anonyme : ni cookie, ni adresse IP. Vos propres visites depuis ce navigateur ne sont pas comptées.</p>
+          <div id="stats-visites">
+            <p>Chargement...</p>
+          </div>
+        </div>
+
+        <div class="admin-card">
+          <h2>Sauvegardes</h2>
+          <hr class="divider">
+          <p class="form-note">Téléchargez une copie de vos données (fichiers CSV, lisibles dans Excel). À faire régulièrement, par exemple une fois par mois. Les commandes abandonnées (non payées) sont supprimées automatiquement après 30 jours.</p>
+          <div class="export-row">
+            <button type="button" class="btn btn-outline btn-sm" data-export="commandes">Commandes</button>
+            <button type="button" class="btn btn-outline btn-sm" data-export="produits">Produits</button>
+            <button type="button" class="btn btn-outline btn-sm" data-export="messages">Messages</button>
+            <button type="button" class="btn btn-outline btn-sm" data-export="avis">Avis</button>
           </div>
         </div>
 

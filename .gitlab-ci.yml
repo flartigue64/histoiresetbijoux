@@ -1,12 +1,12 @@
-# Publie UNIQUEMENT les fichiers du site (pages HTML, CSS, JS).
-# Les dossiers assets/doc, supabase/ et le README ne sont pas mis en ligne.
+# Publie UNIQUEMENT les fichiers du site (pages HTML, CSS, JS) + sitemap.xml et robots.txt.
+# Les dossiers assets/doc, scripts/, supabase/ et le README ne sont pas mis en ligne.
+# Astuce : une « Pipeline schedule » quotidienne sur main (Build > Pipeline schedules)
+# remet le plan du site à jour quand des produits sont ajoutés depuis l'admin.
 create-pages:
   stage: deploy
+  image: node:20-alpine
   script:
-    - rm -rf public
-    - mkdir -p public/assets
-    - cp *.html public/
-    - cp -r assets/css assets/js public/assets/
+    - node scripts/build-site.mjs
   pages: true
   artifacts:
     paths:
