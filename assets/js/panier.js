@@ -3,18 +3,22 @@
  * Utilisé uniquement par panier.html.
  * Construit le tableau du panier à partir de localStorage + du catalogue PRODUITS.
  *
- * Parcours de commande avec Stripe Checkout (mode test) :
- *   1. La commande est enregistrée dans Supabase avec le statut "en_attente".
- *   2. La fonction Supabase "creer-paiement" crée la session Stripe (montant recalculé
- *      côté serveur) et on redirige la cliente vers la page de paiement Stripe.
+ * Parcours de commande avec Stripe Checkout :
+ *   1. Le navigateur envoie uniquement { coordonnées, [slug, quantité] } à la fonction
+ *      Supabase "creer-paiement". C'est elle qui lit les vrais prix, enregistre la
+ *      commande et crée la session Stripe (le navigateur n'écrit plus rien en base).
+ *   2. Redirection vers la page de paiement sécurisée Stripe.
  *   3. Au retour (?paiement=ok&session_id=...), la fonction "verifier-paiement" interroge
- *      Stripe : seulement si le paiement est confirmé, on envoie les e-mails (EmailJS)
- *      et on vide le panier.
+ *      Stripe. Si le paiement est confirmé, elle renvoie (une seule fois) le récapitulatif
+ *      pour l'envoi des e-mails (EmailJS), puis on vide le panier.
  */
 
-const FRAIS_LIVRAISON = 4.9;
+const FRAIS_LIVRAISON = 4.9; // affichage uniquement : le montant réel est calculé côté serveur
 
-/* ---------- Configuration EmailJS (clés publiques : OK côté navigateur) ---------- */
+/* ---------- Configuration EmailJS (clés publiques : OK côté navigateur) ----------
+ * Pensez à restreindre l'usage de ces clés dans le tableau de bord EmailJS :
+ * Account > Security > "Allowed origins" = adresse du site uniquement.
+ */
 const EMAILJS_PUBLIC_KEY = "zwpdfuigCTIuggkSf";
 const EMAILJS_SERVICE_ID = "service_ui36rdd";
 const EMAILJS_TEMPLATE_ATELIER = "template_6sdud6j";
@@ -25,8 +29,11 @@ function rendreLignePanier(ligne) {
   const produit = trouverProduit(ligne.id);
   if (!produit) return "";
   const sousTotal = produit.prix * ligne.quantite;
-  const imageHTML = produit.image_url
-    ? `<img src="${produit.image_url}" alt="${produit.nom}" style="width:50px; height:50px; object-fit:cover; border-radius:6px;">`
+  const nom = echapperHTML(produit.nom);
+  const id = echapperHTML(ligne.id);
+  const image = urlImageSure(produit.image_url);
+  const imageHTML = image
+    ? `<img src="${echapperHTML(image)}" alt="${nom}" style="width:50px; height:50px; object-fit:cover; border-radius:6px;">`
     : `<div class="placeholder-photo"><span></span></div>`;
   return `
     <tr>
@@ -34,18 +41,18 @@ function rendreLignePanier(ligne) {
         <div class="cart-item">
           ${imageHTML}
           <div>
-            <div class="cart-item-name">${produit.nom}</div>
-            <div class="cart-item-cat">${produit.categorie === "bijoux" ? "Bijoux" : "Couronne de fleurs"}</div>
-            <button class="remove-link" data-remove="${ligne.id}">Retirer</button>
+            <div class="cart-item-name"><a href="produit.html?id=${encodeURIComponent(ligne.id)}">${nom}</a></div>
+            <div class="cart-item-cat">${echapperHTML(libelleCategorie(produit.categorie))}</div>
+            <button type="button" class="remove-link" data-remove="${id}">Retirer</button>
           </div>
         </div>
       </td>
       <td>${formaterPrix(produit.prix)}</td>
       <td>
-        <div class="qty-control" data-qty-control="${ligne.id}">
-          <button type="button" data-qty-moins>−</button>
-          <input type="number" min="1" value="${ligne.quantite}" data-qty-input>
-          <button type="button" data-qty-plus>+</button>
+        <div class="qty-control" data-qty-control="${id}">
+          <button type="button" data-qty-moins aria-label="Diminuer la quantité">−</button>
+          <input type="number" min="1" max="${QUANTITE_MAX}" value="${ligne.quantite}" data-qty-input aria-label="Quantité">
+          <button type="button" data-qty-plus aria-label="Augmenter la quantité">+</button>
         </div>
       </td>
       <td>${formaterPrix(sousTotal)}</td>
@@ -66,25 +73,29 @@ function rendrePanier() {
   majCompteurPanier();
   let panier = lirePanier();
 
-  // Les produits commandés restent dans la base. On retire seulement du panier
-  // ceux qui n'existent plus au catalogue (supprimés manuellement par l'atelier).
-  const lignesValides = panier.filter((l) => trouverProduit(l.id));
-  if (lignesValides.length !== panier.length) {
-    ecrirePanier(lignesValides);
-    panier = lignesValides;
+  // On retire du panier les produits qui n'existent plus au catalogue
+  // (sauf si le catalogue n'a pas pu être chargé : on ne vide pas le panier pour une panne réseau).
+  if (!PRODUITS_ERREUR) {
+    const lignesValides = panier.filter((l) => trouverProduit(l.id));
+    if (lignesValides.length !== panier.length) {
+      ecrirePanier(lignesValides);
+      panier = lignesValides;
+    }
   }
 
-  const zoneVide = document.getElementById("cart-empty");
-  const zonePleine = document.getElementById("cart-full");
-
   if (panier.length === 0) {
-    zoneVide.style.display = "block";
-    zonePleine.style.display = "none";
+    afficherEtat("cart-empty");
     return;
   }
 
-  zoneVide.style.display = "none";
-  zonePleine.style.display = "block";
+  afficherEtat("cart-full");
+
+  if (PRODUITS_ERREUR) {
+    const erreurEl = document.getElementById("commande-erreur");
+    erreurEl.textContent = "La boutique est momentanément indisponible, merci de réessayer plus tard.";
+    erreurEl.style.display = "block";
+    document.getElementById("btn-commander").disabled = true;
+  }
 
   const corps = document.getElementById("cart-body");
   corps.innerHTML = panier.map(rendreLignePanier).join("");
@@ -105,6 +116,10 @@ function afficherEtat(idVisible) {
 
 /* ---------- E-mails (EmailJS) ---------- */
 async function envoyerEmails(params) {
+  if (!window.emailjs) {
+    console.error("EmailJS n'est pas chargé.");
+    return false;
+  }
   emailjs.init({ publicKey: EMAILJS_PUBLIC_KEY });
   const resultats = await Promise.allSettled([
     emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ATELIER, {
@@ -122,94 +137,83 @@ async function envoyerEmails(params) {
   return resultats.some((r) => r.status === "fulfilled");
 }
 
-/* ---------- Étape 1 : enregistrement de la commande puis paiement Stripe ---------- */
+/* ---------- Étape 1 : demande de paiement Stripe (la commande est créée côté serveur) ---------- */
 async function passerCommande() {
-  const champNom = document.getElementById("commande-nom");
-  const champEmail = document.getElementById("commande-email");
-  const champAdresse = document.getElementById("commande-adresse");
   const erreurEl = document.getElementById("commande-erreur");
   const bouton = document.getElementById("btn-commander");
 
   erreurEl.style.display = "none";
 
-  const nom = champNom.value.trim();
-  const email = champEmail.value.trim();
-  const adresse = champAdresse.value.trim();
-
-  if (!nom || !email || !adresse) {
-    erreurEl.textContent = "Merci de renseigner votre nom, e-mail et adresse de livraison.";
-    erreurEl.style.display = "block";
-    return;
-  }
-
-  const panier = lirePanier();
-  if (panier.length === 0) return;
-
-  const { sousTotal, livraison, total } = calculerTotaux(panier);
-  const libelleOriginal = bouton.textContent;
-  bouton.disabled = true;
-  bouton.textContent = "Préparation du paiement...";
+  const nom = document.getElementById("commande-nom").value.trim();
+  const email = document.getElementById("commande-email").value.trim();
+  const adresse = document.getElementById("commande-adresse").value.trim();
+  const cgv = document.getElementById("commande-cgv").checked;
 
   const afficherErreur = (message) => {
     erreurEl.textContent = message;
     erreurEl.style.display = "block";
-    bouton.disabled = false;
-    bouton.textContent = libelleOriginal;
   };
 
-  // On génère l'id nous-mêmes : la base interdit la lecture publique des commandes.
-  const commandeId = crypto.randomUUID();
-
-  // 1) Enregistrement de la commande (statut "en_attente", imposé côté base).
-  //    Les montants sont indicatifs : le serveur les recalcule avec les vrais prix.
-  const { error: erreurCommande } = await supabaseClient.from("commandes").insert({
-    id: commandeId,
-    nom_client: nom,
-    email_client: email,
-    adresse: adresse,
-    sous_total: sousTotal,
-    livraison: livraison,
-    total: total,
-  });
-
-  if (erreurCommande) {
-    console.error("Erreur de création de commande :", erreurCommande);
-    afficherErreur("Une erreur est survenue, merci de réessayer.");
+  if (!nom || !email || !adresse) {
+    afficherErreur("Merci de renseigner votre nom, e-mail et adresse de livraison.");
+    return;
+  }
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+    afficherErreur("Merci de saisir une adresse e-mail valide.");
+    return;
+  }
+  if (adresse.length < 5) {
+    afficherErreur("Merci de saisir votre adresse de livraison complète.");
+    return;
+  }
+  if (!cgv) {
+    afficherErreur("Merci d'accepter les conditions générales de vente pour continuer.");
     return;
   }
 
-  const lignes = panier.map((l) => {
-    const p = trouverProduit(l.id);
-    return {
-      commande_id: commandeId,
-      produit_id: l.id,
-      nom_produit: p ? p.nom : l.id,
-      quantite: l.quantite,
-      prix_unitaire: p ? p.prix : 0,
-    };
-  });
+  const panier = lirePanier().filter((l) => trouverProduit(l.id));
+  if (panier.length === 0) return;
 
-  const { error: erreurLignes } = await supabaseClient.from("commande_lignes").insert(lignes);
-  if (erreurLignes) {
-    console.error("Erreur d'enregistrement du détail de la commande :", erreurLignes);
-    afficherErreur("Une erreur est survenue, merci de réessayer.");
-    return;
-  }
-
-  // 2) Création de la session de paiement Stripe côté serveur
+  const libelleOriginal = bouton.textContent;
+  bouton.disabled = true;
   bouton.textContent = "Redirection vers le paiement...";
+
   const { data, error } = await supabaseClient.functions.invoke("creer-paiement", {
-    body: { commande_id: commandeId },
+    body: {
+      nom,
+      email,
+      adresse,
+      cgv: true,
+      articles: panier.map((l) => ({ slug: l.id, quantite: l.quantite })),
+    },
   });
 
   if (error || !data || !data.url) {
     console.error("Erreur de création du paiement :", error, data);
-    afficherErreur("Le paiement n'a pas pu démarrer, merci de réessayer.");
+    let message = "Le paiement n'a pas pu démarrer, merci de réessayer.";
+    try {
+      const detail = error && error.context ? await error.context.json() : null;
+      if (detail && detail.erreur) message = detail.erreur;
+    } catch (e) {}
+    afficherErreur(message);
+    bouton.disabled = false;
+    bouton.textContent = libelleOriginal;
     return;
   }
 
-  // 3) Redirection vers la page de paiement sécurisée Stripe
-  window.location.href = data.url;
+  // Sécurité : on ne redirige que vers Stripe (checkout.stripe.com)
+  let destination;
+  try {
+    destination = new URL(data.url);
+  } catch (e) {}
+  if (!destination || destination.protocol !== "https:" || !/(^|\.)stripe\.com$/.test(destination.hostname)) {
+    afficherErreur("Le paiement n'a pas pu démarrer, merci de réessayer.");
+    bouton.disabled = false;
+    bouton.textContent = libelleOriginal;
+    return;
+  }
+
+  window.location.href = destination.href;
 }
 
 /* ---------- Étape 2 : retour de Stripe, vérification puis e-mails ---------- */
@@ -230,23 +234,17 @@ async function terminerApresPaiement(sessionId) {
     return;
   }
 
-  const c = data.commande;
-  const cleEmails = "emails_envoyes_" + c.id;
-  let dejaEnvoyes = false;
-  try {
-    dejaEnvoyes = !!localStorage.getItem(cleEmails);
-  } catch (e) {}
-
-  let emailOk = true;
-  if (!dejaEnvoyes) {
-    const articles = data.lignes
+  // Les e-mails ne sont envoyés qu'une fois : le serveur ne renvoie le récapitulatif qu'au premier passage.
+  if (data.envoyer_emails && data.commande) {
+    const c = data.commande;
+    const articles = (data.lignes || [])
       .map((l) => {
         const pu = Number(l.prix_unitaire);
         return `- ${l.nom_produit} × ${l.quantite} (${formaterPrix(pu)} l'unité) = ${formaterPrix(pu * l.quantite)}`;
       })
       .join("\n");
 
-    emailOk = await envoyerEmails({
+    const emailOk = await envoyerEmails({
       commande_id: c.id,
       nom: c.nom_client,
       email_client: c.email_client,
@@ -257,23 +255,14 @@ async function terminerApresPaiement(sessionId) {
       total: formaterPrix(Number(c.total)),
       prefixe_test: "",
     });
-
-    if (emailOk) {
-      try {
-        localStorage.setItem(cleEmails, "1");
-      } catch (e) {}
-    } else {
-      console.warn("Paiement confirmé, mais aucun e-mail n'a pu être envoyé.");
-    }
+    if (!emailOk) console.warn("Paiement confirmé, mais l'e-mail de confirmation n'a pas pu être envoyé.");
   }
 
   // Paiement confirmé : on vide le panier et on affiche le succès
   ecrirePanier([]);
-  majCompteurPanier();
   afficherEtat("cart-success");
-
-  // On nettoie l'adresse, sauf si les e-mails ont échoué (un rechargement permettra de réessayer)
-  if (emailOk) history.replaceState(null, "", "panier.html");
+  // On retire le session_id de l'adresse (historique, partage de lien)
+  history.replaceState(null, "", "panier.html");
 }
 
 quandPret(() => {
@@ -314,11 +303,12 @@ quandPret(() => {
     if (controle) {
       const id = controle.dataset.qtyControl;
       const input = controle.querySelector("[data-qty-input]");
-      if (e.target.matches("[data-qty-plus]")) {
-        changerQuantite(id, parseInt(input.value, 10) + 1);
+      const actuelle = parseInt(input.value, 10) || 1;
+      if (e.target.closest("[data-qty-plus]")) {
+        changerQuantite(id, actuelle + 1);
         rendrePanier();
-      } else if (e.target.matches("[data-qty-moins]")) {
-        changerQuantite(id, parseInt(input.value, 10) - 1);
+      } else if (e.target.closest("[data-qty-moins]")) {
+        changerQuantite(id, actuelle - 1);
         rendrePanier();
       }
     }
@@ -327,7 +317,7 @@ quandPret(() => {
   document.addEventListener("change", (e) => {
     if (e.target.matches("[data-qty-input]")) {
       const id = e.target.closest("[data-qty-control]").dataset.qtyControl;
-      changerQuantite(id, parseInt(e.target.value, 10) || 1);
+      changerQuantite(id, e.target.value);
       rendrePanier();
     }
   });
