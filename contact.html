@@ -52,11 +52,11 @@
         <form class="form-grid" id="contact-form">
           <div class="field">
             <label for="nom">Nom</label>
-            <input type="text" id="nom" name="nom" required placeholder="Votre nom">
+            <input type="text" id="nom" name="nom" required maxlength="200" autocomplete="name" placeholder="Votre nom">
           </div>
           <div class="field">
             <label for="email">E-mail</label>
-            <input type="email" id="email" name="email" required placeholder="votre@email.fr">
+            <input type="email" id="email" name="email" required maxlength="320" autocomplete="email" placeholder="votre@email.fr">
           </div>
           <div class="field">
             <label for="sujet">Sujet</label>
@@ -69,10 +69,11 @@
           </div>
           <div class="field">
             <label for="message">Message</label>
-            <textarea id="message" name="message" required placeholder="Votre message"></textarea>
+            <textarea id="message" name="message" required maxlength="5000" placeholder="Votre message"></textarea>
           </div>
           <button type="submit" class="btn btn-gold">Envoyer le message</button>
-          <p class="form-success" id="contact-success">Merci, votre message a bien été envoyé. Je vous réponds sous 48h.</p>
+          <p class="form-note" id="contact-erreur" role="alert" style="display:none; color:#b3261e;"></p>
+          <p class="form-success" id="contact-success" role="status">Merci, votre message a bien été envoyé. Je vous réponds sous 48h.</p>
         </form>
       </div>
 
@@ -105,6 +106,7 @@
         <ul>
           <li><a href="contact.html">Contact</a></li>
           <li><a href="mentions-legales.html">Mentions légales</a></li>
+          <li><a href="cgv.html">CGV</a></li>
         </ul>
       </div>
       <div>
@@ -116,13 +118,13 @@
       </div>
     </div>
     <div class="footer-bottom">
-      <span>&copy; 2026 Fleur &amp; Or. Tous droits réservés.</span>
+      <span>&copy; 2026 Judit création. Tous droits réservés.</span>
       <span>Site réalisé à Pau, France</span>
     </div>
   </div>
 </footer>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js" integrity="sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O" crossorigin="anonymous"></script>
 <script src="assets/js/produits.js"></script>
 <script src="assets/js/main.js"></script>
 </body>
