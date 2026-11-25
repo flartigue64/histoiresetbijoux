@@ -3,6 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://ylqfehmmqsvmidycttfj.supabase.co; connect-src 'self' https://ylqfehmmqsvmidycttfj.supabase.co wss://ylqfehmmqsvmidycttfj.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="no-referrer">
 <title>Gestion des produits — Judit création</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -23,6 +25,12 @@
   .admin-actions { display: flex; gap: 8px; white-space: nowrap; }
   .admin-top-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
   .form-actions-row { display: flex; gap: 12px; align-items: center; margin-top: 8px; }
+  .admin-table-wrap { overflow-x: auto; }
+  .admin-item { border-bottom: 1px solid rgba(0,0,0,.08); padding: 12px 0; }
+  .admin-item summary { cursor: pointer; }
+  .admin-item p, .admin-item ul { margin: 8px 0 0; }
+  .admin-statut { font-size: 13px; padding: 2px 8px; border-radius: 10px; background: #eee; }
+  .admin-statut-payee { background: #e3f1e4; color: #2e7d32; }
   #image-preview-wrap { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
   #image-preview { max-width: 180px; max-height: 180px; object-fit: cover; border-radius: 8px; border: 1px solid rgba(0,0,0,.08); }
 </style>
@@ -42,7 +50,7 @@
   <section class="page-hero">
     <div class="container">
       <span class="breadcrumb">Espace privé</span>
-      <h1>Gestion des produits</h1>
+      <h1>Gestion de la boutique</h1>
       <p>Ajoutez, modifiez ou retirez une pièce de la boutique. Les changements apparaissent immédiatement sur le site.</p>
     </div>
   </section>
@@ -58,14 +66,14 @@
           <form class="form-grid" id="login-form">
             <div class="field">
               <label for="login-email">E-mail</label>
-              <input type="email" id="login-email" required placeholder="votre@email.fr">
+              <input type="email" id="login-email" required autocomplete="username" placeholder="votre@email.fr">
             </div>
             <div class="field">
               <label for="login-password">Mot de passe</label>
-              <input type="password" id="login-password" required placeholder="Votre mot de passe">
+              <input type="password" id="login-password" required autocomplete="current-password" placeholder="Votre mot de passe">
             </div>
             <button type="submit" class="btn btn-gold">Se connecter</button>
-            <p class="form-note" id="login-erreur" style="display:none; color:#b3261e;"></p>
+            <p class="form-note" id="login-erreur" role="alert" style="display:none; color:#b3261e;"></p>
           </form>
         </div>
       </div>
@@ -85,13 +93,13 @@
 
             <div class="field">
               <label for="produit-nom-input">Nom du produit</label>
-              <input type="text" id="produit-nom-input" required placeholder="Ex : Collier Aurore">
+              <input type="text" id="produit-nom-input" required maxlength="200" placeholder="Ex : Collier Aurore">
             </div>
 
             <div class="field">
               <label for="produit-slug-input">Identifiant web (slug)</label>
-              <input type="text" id="produit-slug-input" required placeholder="Ex : collier-aurore">
-              <p class="form-note">Utilisé dans l'adresse de la fiche produit. Rempli automatiquement à partir du nom, modifiable si besoin. Ne pas changer le slug d'un produit déjà en ligne : ça change son adresse.</p>
+              <input type="text" id="produit-slug-input" required maxlength="120" pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="Ex : collier-aurore">
+              <p class="form-note">Utilisé dans l'adresse de la fiche produit. Rempli automatiquement à partir du nom, modifiable si besoin (lettres minuscules sans accent, chiffres et tirets). Ne pas changer le slug d'un produit déjà en ligne : ça change son adresse.</p>
             </div>
 
             <div class="field">
@@ -104,28 +112,28 @@
 
             <div class="field">
               <label for="produit-prix-input">Prix (€)</label>
-              <input type="number" id="produit-prix-input" required min="0" step="0.01" placeholder="Ex : 32.00">
+              <input type="number" id="produit-prix-input" required min="0.01" max="99999" step="0.01" placeholder="Ex : 32.00">
             </div>
 
             <div class="field">
               <label for="produit-tag-input">Étiquette (facultatif)</label>
-              <input type="text" id="produit-tag-input" placeholder="Ex : Nouveauté — laisser vide sinon">
+              <input type="text" id="produit-tag-input" maxlength="40" placeholder="Ex : Nouveauté — laisser vide sinon">
               <p class="form-note">Les produits avec une étiquette apparaissent en priorité dans « Les pièces du moment » sur l'accueil.</p>
             </div>
 
             <div class="field">
               <label for="produit-image-input">Photo du produit</label>
-              <input type="file" id="produit-image-input" accept="image/*">
-              <p class="form-note">JPG, PNG ou WebP, 5 Mo maximum. Lors d'une modification, laissez ce champ vide pour garder la photo actuelle.</p>
+              <input type="file" id="produit-image-input" accept="image/jpeg,image/png,image/webp,image/avif,image/gif">
+              <p class="form-note">JPG, PNG, WebP, AVIF ou GIF, 5 Mo maximum. Lors d'une modification, laissez ce champ vide pour garder la photo actuelle.</p>
               <div id="image-preview-wrap" style="display:none; margin-top:10px;">
-                <img id="image-preview" src="" alt="Aperçu de la photo du produit">
+                <img id="image-preview" alt="Aperçu de la photo du produit">
                 <button type="button" class="btn btn-outline btn-sm" id="btn-supprimer-image">Retirer la photo</button>
               </div>
             </div>
 
             <div class="field">
               <label for="produit-description-input">Description</label>
-              <textarea id="produit-description-input" required placeholder="Description affichée sur la fiche produit"></textarea>
+              <textarea id="produit-description-input" required maxlength="5000" placeholder="Description affichée sur la fiche produit"></textarea>
             </div>
 
             <div class="field">
@@ -138,7 +146,7 @@
               <button type="submit" class="btn btn-primary">Enregistrer</button>
               <button type="button" class="btn btn-outline" id="btn-annuler-edition" style="display:none;">Annuler la modification</button>
             </div>
-            <p class="form-note" id="produit-form-erreur" style="display:none; color:#b3261e;"></p>
+            <p class="form-note" id="produit-form-erreur" role="alert" style="display:none; color:#b3261e;"></p>
           </form>
         </div>
 
@@ -146,6 +154,25 @@
           <h2>Produits en ligne</h2>
           <hr class="divider">
           <div id="liste-produits">
+            <p>Chargement...</p>
+          </div>
+        </div>
+
+        <div class="admin-card">
+          <h2>Commandes</h2>
+          <hr class="divider">
+          <label style="display:flex; gap:8px; align-items:center; margin-bottom:12px; font-size:.9rem;">
+            <input type="checkbox" id="filtre-commandes" checked> Afficher uniquement les commandes payées
+          </label>
+          <div id="liste-commandes">
+            <p>Chargement...</p>
+          </div>
+        </div>
+
+        <div class="admin-card">
+          <h2>Messages reçus</h2>
+          <hr class="divider">
+          <div id="liste-messages">
             <p>Chargement...</p>
           </div>
         </div>
@@ -165,7 +192,7 @@
   </div>
 </footer>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js" integrity="sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O" crossorigin="anonymous"></script>
 <script src="assets/js/produits.js"></script>
 <script src="assets/js/main.js"></script>
 <script src="assets/js/admin.js"></script>
