@@ -60,7 +60,7 @@ Deno.serve(async (req) => {
             })
             .eq("id", commandeId)
             .eq("stripe_session_id", session.id)
-            .neq("statut", "payee");
+            .in("statut", ["en_attente", "expiree", "annulee"]); // ne jamais faire revenir une commande préparée/expédiée à "payée"
         }
         break;
       }

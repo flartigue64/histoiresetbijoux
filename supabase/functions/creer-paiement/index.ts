@@ -4,9 +4,10 @@
  *
  * Tout est fait CÔTÉ SERVEUR (clé service_role) :
  *   - validation des coordonnées et des quantités ;
- *   - lecture des VRAIS prix dans la table produits (le navigateur n'envoie aucun prix) ;
+ *   - lecture des VRAIS prix et du stock dans la table produits (le navigateur n'envoie aucun prix) ;
  *   - création de la commande (statut "en_attente") et de ses lignes ;
- *   - création de la session Stripe Checkout, puis renvoi de son URL.
+ *   - création de la session Stripe Checkout (avec facture PDF), puis renvoi de son URL.
+ * Le stock est décompté par la base quand la commande passe à "payee" (trigger decompter_stock).
  *
  * Le navigateur n'a plus aucun droit d'écriture sur commandes / commande_lignes :
  * impossible d'ajouter des articles non payés à une commande.
@@ -108,7 +109,7 @@ Deno.serve(async (req) => {
     const slugs = [...quantites.keys()];
     const { data: produits, error: errProduits } = await supabase
       .from("produits")
-      .select("id, slug, nom, prix, image_url")
+      .select("id, slug, nom, prix, image_url, stock")
       .in("slug", slugs);
     if (errProduits || !produits) throw errProduits ?? new Error("Produits illisibles");
     const parSlug = new Map(produits.map((p) => [p.slug, p]));
@@ -120,6 +121,14 @@ Deno.serve(async (req) => {
     for (const [slug, quantite] of quantites) {
       const p = parSlug.get(slug);
       if (!p) return json({ erreur: "Un produit de votre panier n'est plus disponible" }, 409);
+      if (p.stock !== null && p.stock !== undefined && quantite > Number(p.stock)) {
+        const reste = Number(p.stock);
+        return json({
+          erreur: reste <= 0
+            ? `« ${p.nom} » est épuisé, merci de le retirer du panier.`
+            : `Il ne reste que ${reste} exemplaire${reste > 1 ? "s" : ""} de « ${p.nom} ».`,
+        }, 409);
+      }
       const prixCentimes = Math.round(Number(p.prix) * 100);
       if (!Number.isFinite(prixCentimes) || prixCentimes <= 0) {
         throw new Error(`Prix invalide pour le produit ${p.id}`);
@@ -183,6 +192,11 @@ Deno.serve(async (req) => {
             },
           },
         ],
+        // Facture PDF générée par Stripe et jointe au reçu envoyé à la cliente
+        invoice_creation: {
+          enabled: true,
+          invoice_data: { description: `Commande Judit création ${commande.id.slice(0, 8).toUpperCase()}` },
+        },
         expires_at: Math.floor(Date.now() / 1000) + 30 * 60,
         success_url: `${siteUrl}/panier.html?paiement=ok&session_id={CHECKOUT_SESSION_ID}`,
         cancel_url: `${siteUrl}/panier.html?paiement=annule`,

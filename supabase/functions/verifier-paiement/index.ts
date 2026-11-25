@@ -82,7 +82,7 @@ Deno.serve(async (req) => {
         stripe_payment_intent: typeof session.payment_intent === "string" ? session.payment_intent : null,
       })
       .eq("id", commandeId)
-      .neq("statut", "payee");
+      .in("statut", ["en_attente", "expiree", "annulee"]); // ne jamais faire revenir une commande préparée/expédiée à "payée"
 
     // On « réserve » l'envoi des e-mails de façon atomique : un seul appel peut gagner.
     const { data: commande, error: errCommande } = await supabase
