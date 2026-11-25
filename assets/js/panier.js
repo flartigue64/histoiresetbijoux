@@ -32,6 +32,10 @@ function rendreLignePanier(ligne) {
   const nom = echapperHTML(produit.nom);
   const id = echapperHTML(ligne.id);
   const image = urlImageSure(produit.image_url);
+  const max = quantiteMax(ligne.id);
+  const alerte = max === 0
+    ? `<div class="cart-item-alerte">Épuisé : merci de retirer cette pièce.</div>`
+    : ligne.ajustee ? `<div class="cart-item-alerte">Quantité ajustée au stock disponible (${max}).</div>` : "";
   const imageHTML = image
     ? `<img src="${echapperHTML(image)}" alt="${nom}" style="width:50px; height:50px; object-fit:cover; border-radius:6px;">`
     : `<div class="placeholder-photo"><span></span></div>`;
@@ -43,7 +47,8 @@ function rendreLignePanier(ligne) {
           <div>
             <div class="cart-item-name"><a href="produit.html?id=${encodeURIComponent(ligne.id)}">${nom}</a></div>
             <div class="cart-item-cat">${echapperHTML(libelleCategorie(produit.categorie))}</div>
-            <button type="button" class="remove-link" data-remove="${id}">Retirer</button>
+            ${alerte}
+            <button type="button" class="remove-link" data-remove="${id}" aria-label="Retirer ${nom} du panier">Retirer</button>
           </div>
         </div>
       </td>
@@ -51,7 +56,7 @@ function rendreLignePanier(ligne) {
       <td>
         <div class="qty-control" data-qty-control="${id}">
           <button type="button" data-qty-moins aria-label="Diminuer la quantité">−</button>
-          <input type="number" min="1" max="${QUANTITE_MAX}" value="${ligne.quantite}" data-qty-input aria-label="Quantité">
+          <input type="number" min="1" max="${Math.max(1, max)}" value="${ligne.quantite}" data-qty-input aria-label="Quantité pour ${nom}">
           <button type="button" data-qty-plus aria-label="Augmenter la quantité">+</button>
         </div>
       </td>
@@ -83,12 +88,40 @@ function rendrePanier() {
     }
   }
 
+  // Quantités ajustées au stock restant (il a pu baisser depuis l'ajout au panier)
+  let modifie = false;
+  panier.forEach((l) => {
+    const max = quantiteMax(l.id);
+    if (max > 0 && l.quantite > max) {
+      l.quantite = max;
+      l.ajustee = true;
+      modifie = true;
+    }
+  });
+  if (modifie) ecrirePanier(panier.map(({ id, quantite }) => ({ id, quantite })));
+
   if (panier.length === 0) {
     afficherEtat("cart-empty");
     return;
   }
 
   afficherEtat("cart-full");
+
+  const contientEpuise = !PRODUITS_ERREUR && panier.some((l) => quantiteMax(l.id) === 0);
+  const boutonCommander = document.getElementById("btn-commander");
+  const erreurPanier = document.getElementById("commande-erreur");
+  if (contientEpuise) {
+    boutonCommander.disabled = true;
+    erreurPanier.textContent = "Une pièce de votre panier est épuisée : retirez-la pour pouvoir commander.";
+    erreurPanier.dataset.type = "stock";
+    erreurPanier.style.display = "block";
+  } else if (!PRODUITS_ERREUR) {
+    boutonCommander.disabled = false;
+    if (erreurPanier.dataset.type === "stock") {
+      erreurPanier.style.display = "none";
+      delete erreurPanier.dataset.type;
+    }
+  }
 
   if (PRODUITS_ERREUR) {
     const erreurEl = document.getElementById("commande-erreur");
@@ -100,7 +133,7 @@ function rendrePanier() {
   const corps = document.getElementById("cart-body");
   corps.innerHTML = panier.map(rendreLignePanier).join("");
 
-  const { sousTotal, livraison, total } = calculerTotaux(panier);
+  const { sousTotal, livraison, total } = calculerTotaux(panier.filter((l) => quantiteMax(l.id) > 0));
   document.getElementById("cart-subtotal").textContent = formaterPrix(sousTotal);
   document.getElementById("cart-shipping").textContent = formaterPrix(livraison);
   document.getElementById("cart-total").textContent = formaterPrix(total);
@@ -150,6 +183,7 @@ async function passerCommande() {
   const cgv = document.getElementById("commande-cgv").checked;
 
   const afficherErreur = (message) => {
+    delete erreurEl.dataset.type;
     erreurEl.textContent = message;
     erreurEl.style.display = "block";
   };
@@ -171,7 +205,7 @@ async function passerCommande() {
     return;
   }
 
-  const panier = lirePanier().filter((l) => trouverProduit(l.id));
+  const panier = lirePanier().filter((l) => trouverProduit(l.id) && quantiteMax(l.id) > 0);
   if (panier.length === 0) return;
 
   const libelleOriginal = bouton.textContent;
