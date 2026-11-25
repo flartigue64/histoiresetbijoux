@@ -1,15 +1,13 @@
 /**
  * produits.js
- * Charge le catalogue produits depuis Supabase (remplace l'ancien tableau en dur).
+ * Crée le client Supabase et charge le catalogue produits.
  *
- * ⚠️ À FAIRE : remplace SUPABASE_URL et SUPABASE_ANON_KEY par les valeurs de
- * ton projet (Supabase → Settings → API → Project URL / anon public key).
+ * La clé ci-dessous est la clé PUBLIQUE (publishable) de Supabase : elle est faite
+ * pour être visible dans le navigateur. La sécurité repose sur les règles RLS de la
+ * base (lecture seule des produits pour les visiteurs, écriture réservée aux admins).
+ * Ne jamais mettre ici la clé "service_role" / "secret".
  *
- * Le chargement est asynchrone (appel réseau), contrairement à l'ancien
- * tableau PRODUITS qui était disponible instantanément. Les autres scripts
- * (main.js, panier.js, produit-detail.js) doivent donc attendre que les
- * produits soient prêts avant de les utiliser : utilise la fonction
- * quandPret() plutôt que document.addEventListener("DOMContentLoaded", ...)
+ * Le chargement est asynchrone : les autres scripts utilisent quandPret()
  * pour tout ce qui a besoin de PRODUITS.
  */
 
@@ -17,23 +15,25 @@ const SUPABASE_URL = "https://ylqfehmmqsvmidycttfj.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_mdux7uhIZ9ae88oIJOFkGA_2aci9S1G";
 const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
+const COLONNES_PRODUITS = "id, nom, slug, categorie, prix, description, image_url, details, tag, favori";
+
 let PRODUITS = [];
+let PRODUITS_ERREUR = false;
 let _produitsCharges = false;
 
 async function chargerProduits() {
-  const { data, error } = await supabaseClient
-    .from("produits")
-    .select("*")
-    .order("nom", { ascending: true });
+  try {
+    const { data, error } = await supabaseClient
+      .from("produits")
+      .select(COLONNES_PRODUITS)
+      .order("nom", { ascending: true });
 
-  if (error) {
+    if (error) throw error;
+    PRODUITS = Array.isArray(data) ? data : [];
+  } catch (error) {
     console.error("Impossible de charger les produits :", error);
     PRODUITS = [];
-  } else {
-    PRODUITS = data;
-
-    console.log("PRODUITS récupérés :", PRODUITS);
-    console.log("Nombre de produits :", PRODUITS.length);
+    PRODUITS_ERREUR = true;
   }
 
   _produitsCharges = true;
@@ -43,21 +43,23 @@ async function chargerProduits() {
 /**
  * Retourne un produit à partir de son "slug" (l'identifiant lisible utilisé
  * dans les URLs et le panier, ex: "collier-aurore"), ou undefined.
- * Le slug n'est pas le même champ que l'id (qui est un UUID généré par Supabase).
  */
 function trouverProduit(slug) {
   return PRODUITS.find((p) => p.slug === slug);
 }
 
 /**
- * Appelle callback() dès que le DOM est prêt ET que les produits sont chargés.
- * À utiliser à la place de "DOMContentLoaded" pour tout code qui lit PRODUITS.
+ * Appelle callback() une seule fois, dès que le DOM est prêt ET que les produits sont chargés.
  */
 function quandPret(callback) {
   let domPret = document.readyState !== "loading";
+  let fait = false;
 
   function tenter() {
-    if (domPret && _produitsCharges) callback();
+    if (!fait && domPret && _produitsCharges) {
+      fait = true;
+      callback();
+    }
   }
 
   if (!domPret) {

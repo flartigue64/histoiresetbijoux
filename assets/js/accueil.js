@@ -10,16 +10,30 @@
  */
 
 function produitIllustration(categorie) {
-  const avecPhoto = PRODUITS.filter((p) => p.categorie === categorie && p.image_url);
+  const avecPhoto = PRODUITS.filter((p) => p.categorie === categorie && urlImageSure(p.image_url));
   return avecPhoto.find((p) => p.favori) || avecPhoto[0] || null;
+}
+
+function creerImage(produit, clipPath) {
+  const img = document.createElement("img");
+  img.src = urlImageSure(produit.image_url);
+  img.alt = produit.nom;
+  img.style.cssText =
+    "position:absolute; inset:0; width:100%; height:100%; object-fit:cover;" +
+    (clipPath ? ` clip-path:${clipPath};` : "");
+  return img;
+}
+
+function preparerConteneur(el) {
+  el.style.position = "relative";
+  el.style.overflow = "hidden";
+  el.textContent = "";
 }
 
 function remplirVisuelSimple(el, produit) {
   if (!el || !produit) return;
-  el.style.position = "relative";
-  el.style.overflow = "hidden";
-  el.innerHTML = `<img src="${produit.image_url}" alt="${produit.nom}"
-    style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover;">`;
+  preparerConteneur(el);
+  el.appendChild(creerImage(produit));
 }
 
 function remplirVisuelMontage(el, bijou, couronne) {
@@ -29,16 +43,14 @@ function remplirVisuelMontage(el, bijou, couronne) {
     remplirVisuelSimple(el, bijou || couronne);
     return;
   }
-  el.style.position = "relative";
-  el.style.overflow = "hidden";
-  el.innerHTML = `
-    <img src="${bijou.image_url}" alt="${bijou.nom}"
-      style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover; clip-path:polygon(0 0, 100% 0, 0 100%);">
-    <img src="${couronne.image_url}" alt="${couronne.nom}"
-      style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover; clip-path:polygon(100% 0, 100% 100%, 0 100%);">
-    <div aria-hidden="true"
-      style="position:absolute; inset:0; pointer-events:none; background:linear-gradient(to bottom right, transparent calc(50% - 1.5px), #fff calc(50% - 1.5px), #fff calc(50% + 1.5px), transparent calc(50% + 1.5px));"></div>
-  `;
+  preparerConteneur(el);
+  el.appendChild(creerImage(bijou, "polygon(0 0, 100% 0, 0 100%)"));
+  el.appendChild(creerImage(couronne, "polygon(100% 0, 100% 100%, 0 100%)"));
+  const trait = document.createElement("div");
+  trait.setAttribute("aria-hidden", "true");
+  trait.style.cssText =
+    "position:absolute; inset:0; pointer-events:none; background:linear-gradient(to bottom right, transparent calc(50% - 1.5px), #fff calc(50% - 1.5px), #fff calc(50% + 1.5px), transparent calc(50% + 1.5px));";
+  el.appendChild(trait);
 }
 
 quandPret(() => {

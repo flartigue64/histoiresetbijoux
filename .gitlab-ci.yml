@@ -1,10 +1,12 @@
+# Publie UNIQUEMENT les fichiers du site (pages HTML, CSS, JS).
+# Les dossiers assets/doc, supabase/ et le README ne sont pas mis en ligne.
 create-pages:
   stage: deploy
   script:
-    - mkdir .public
-    - cp -r * .public
     - rm -rf public
-    - mv .public public
+    - mkdir -p public/assets
+    - cp *.html public/
+    - cp -r assets/css assets/js public/assets/
   pages: true
   artifacts:
     paths:
