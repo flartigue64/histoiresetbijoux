@@ -3,36 +3,42 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://ylqfehmmqsvmidycttfj.supabase.co; connect-src 'self' https://ylqfehmmqsvmidycttfj.supabase.co wss://ylqfehmmqsvmidycttfj.supabase.co https://api.emailjs.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Contact — Judit création</title>
 <meta name="description" content="Contactez Judit création pour une question, une commande sur-mesure ou un suivi de commande.">
+<meta property="og:site_name" content="Judit création">
+<meta property="og:locale" content="fr_FR">
+<meta property="og:title" content="Contact — Judit création">
+<meta property="og:description" content="Contactez Judit création pour une question, une commande sur-mesure ou un suivi de commande.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;1,9..144,500&family=Jost:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/css/style.css">
 </head>
-<body>
+<body data-page="contact">
+<a class="skip-link" href="#contenu">Aller au contenu</a>
 
 <header class="site-header">
-  <nav class="nav">
+  <nav class="nav" aria-label="Navigation principale">
     <a href="index.html" class="logo">Judit création</a>
-    <button class="nav-toggle" aria-label="Ouvrir le menu">
+    <button class="nav-toggle" aria-label="Ouvrir le menu" aria-controls="menu-principal">
       <span></span><span></span><span></span>
     </button>
-    <ul class="nav-links">
+    <ul class="nav-links" id="menu-principal">
       <li><a href="index.html">Accueil</a></li>
       <li><a href="boutique.html">Boutique</a></li>
-      <li><a href="contact.html" class="active">Contact</a></li>
+      <li><a href="contact.html" class="active" aria-current="page">Contact</a></li>
     </ul>
     <div class="nav-actions">
       <a href="panier.html" class="cart-link">
-        Panier <span class="cart-count">0</span>
+        Panier <span class="cart-count" aria-label="articles dans le panier">0</span>
       </a>
     </div>
   </nav>
 </header>
 
-<main>
-
+<main id="contenu">
   <section class="page-hero">
     <div class="container">
       <span class="breadcrumb">Accueil / Contact</span>
@@ -50,11 +56,11 @@
         <form class="form-grid" id="contact-form">
           <div class="field">
             <label for="nom">Nom</label>
-            <input type="text" id="nom" name="nom" required placeholder="Votre nom">
+            <input type="text" id="nom" name="nom" required maxlength="200" autocomplete="name" placeholder="Votre nom">
           </div>
           <div class="field">
             <label for="email">E-mail</label>
-            <input type="email" id="email" name="email" required placeholder="votre@email.fr">
+            <input type="email" id="email" name="email" required maxlength="320" autocomplete="email" placeholder="votre@email.fr">
           </div>
           <div class="field">
             <label for="sujet">Sujet</label>
@@ -67,20 +73,21 @@
           </div>
           <div class="field">
             <label for="message">Message</label>
-            <textarea id="message" name="message" required placeholder="Votre message"></textarea>
+            <textarea id="message" name="message" required maxlength="5000" placeholder="Votre message"></textarea>
           </div>
           <button type="submit" class="btn btn-gold">Envoyer le message</button>
-          <p class="form-success" id="contact-success">Merci, votre message a bien été envoyé. Je vous réponds sous 48h.</p>
+          <p class="form-note" id="contact-erreur" role="alert" style="display:none; color:var(--danger);"></p>
+          <p class="form-success" id="contact-success" role="status">Merci, votre message a bien été envoyé. Je vous réponds sous 48h.</p>
         </form>
       </div>
 
       <div class="split-visual">
-        <div class="placeholder-photo"><span>L'atelier</span></div>
+        <!-- Photo de la couronne favorite (remplie par main.js) -->
+        <div class="placeholder-photo" data-visuel-produit="couronnes"><span>L'atelier Judit création</span></div>
       </div>
 
     </div>
   </section>
-
 </main>
 
 <footer class="site-footer">
@@ -103,24 +110,18 @@
         <ul>
           <li><a href="contact.html">Contact</a></li>
           <li><a href="mentions-legales.html">Mentions légales</a></li>
-        </ul>
-      </div>
-      <div>
-        <h4>Suivez l'atelier</h4>
-        <ul>
-          <li><a href="#">Instagram</a></li>
-          <li><a href="#">Pinterest</a></li>
+          <li><a href="cgv.html">CGV</a></li>
         </ul>
       </div>
     </div>
     <div class="footer-bottom">
-      <span>&copy; 2026 Fleur &amp; Or. Tous droits réservés.</span>
+      <span>&copy; 2026 Judit création. Tous droits réservés.</span>
       <span>Site réalisé à Pau, France</span>
     </div>
   </div>
 </footer>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js" integrity="sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O" crossorigin="anonymous"></script>
 <script src="assets/js/produits.js"></script>
 <script src="assets/js/main.js"></script>
 </body>

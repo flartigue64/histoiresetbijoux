@@ -2,20 +2,26 @@
    ATELIER — feuille de style principale
    Palette : pin (vert profond) / gold (laiton) / blush (rose poudré) / ivory (papier)
    Typo : Fraunces (display) + Jost (texte / UI)
+   Contrastes vérifiés WCAG AA (4,5:1 pour le texte courant).
    ========================================================= */
 
 :root{
   --pine:        #24312A;
   --pine-deep:   #182019;
   --pine-soft:   #3B4C40;
-  --gold:        #B08D57;
+  --gold:        #B08D57;   /* décoratif uniquement (traits, bordures) */
+  --gold-dark:   #8A6A3B;   /* fond des boutons dorés (texte blanc lisible) */
+  --gold-text:   #7E5F33;   /* texte doré sur fond clair */
   --gold-light:  #D8BE8E;
   --blush:       #D8A9A4;
   --ivory:       #F6F1E7;
   --ivory-2:     #EFE7D8;
   --ink:         #2B2620;
+  --muted:       #6B6252;   /* texte secondaire */
   --line:        #DCD2BC;
   --white:       #FFFEFB;
+  --danger:      #A3392B;
+  --success:     #2E6B3F;
 
   --font-display: "Fraunces", "Iowan Old Style", serif;
   --font-body:    "Jost", "Segoe UI", sans-serif;
@@ -62,6 +68,33 @@ p{ margin: 0 0 1em; max-width: 60ch; }
   padding: 0 32px;
 }
 
+/* =========================================================
+   Accessibilité
+   ========================================================= */
+.skip-link{
+  position: absolute;
+  left: -9999px;
+  top: 12px;
+  z-index: 100;
+  background: var(--pine-deep);
+  color: var(--ivory);
+  padding: 10px 18px;
+  font-size: .95rem;
+}
+.skip-link:focus{ left: 16px; }
+
+:focus-visible{
+  outline: 2px solid var(--gold-dark);
+  outline-offset: 2px;
+}
+.section-pine :focus-visible,
+.site-footer :focus-visible{ outline-color: var(--gold-light); }
+
+.sr-only{
+  position:absolute; width:1px; height:1px; padding:0; margin:-1px;
+  overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0;
+}
+
 /* Boutons */
 .btn{
   display: inline-flex;
@@ -88,11 +121,11 @@ p{ margin: 0 0 1em; max-width: 60ch; }
 }
 .btn-outline:hover{ background: var(--pine-deep); color: var(--ivory); }
 .btn-gold{
-  background: var(--gold);
+  background: var(--gold-dark);
   color: var(--white);
-  border-color: var(--gold);
+  border-color: var(--gold-dark);
 }
-.btn-gold:hover{ background: #9c7b49; }
+.btn-gold:hover{ background: #73572F; }
 .btn[disabled]{ opacity:.5; cursor:not-allowed; }
 
 /* =========================================================
@@ -120,7 +153,7 @@ p{ margin: 0 0 1em; max-width: 60ch; }
   letter-spacing: .02em;
   color: var(--pine-deep);
 }
-.logo span{ color: var(--gold); }
+.logo span{ color: var(--gold-text); }
 
 .nav-links{
   display:flex;
@@ -156,8 +189,9 @@ p{ margin: 0 0 1em; max-width: 60ch; }
 .cart-count{
   display:inline-flex;
   align-items:center; justify-content:center;
-  width: 20px; height: 20px;
-  border-radius: 50%;
+  min-width: 20px; height: 20px;
+  padding: 0 4px;
+  border-radius: 10px;
   background: var(--pine-deep);
   color: var(--ivory);
   font-size: .7rem;
@@ -184,7 +218,7 @@ p{ margin: 0 0 1em; max-width: 60ch; }
   align-items:center;
 }
 .hero-eyebrow{
-  color: var(--gold);
+  color: var(--gold-text);
   font-style: italic;
   font-family: var(--font-display);
   font-size: 1.1rem;
@@ -242,7 +276,7 @@ p{ margin: 0 0 1em; max-width: 60ch; }
   max-width: 210px;
 }
 .hero-badge strong{ display:block; font-family: var(--font-display); font-size:1.05rem; }
-.hero-badge small{ color:#6B6252; }
+.hero-badge small{ color: var(--muted); }
 
 /* =========================================================
    Sections génériques
@@ -262,7 +296,7 @@ p{ margin: 0 0 1em; max-width: 60ch; }
   padding-bottom: 24px;
 }
 .section-pine .section-header{ border-color: rgba(255,255,255,.15); }
-.section-header p{ margin:0; color:#6B6252; }
+.section-header p{ margin:0; color: var(--muted); }
 
 .divider{
   width: 60px; height:1px;
@@ -277,7 +311,7 @@ p{ margin: 0 0 1em; max-width: 60ch; }
 .filters{
   display:flex;
   gap: 10px;
-  margin-bottom: 40px;
+  margin-bottom: 20px;
   flex-wrap: wrap;
 }
 .filter-btn{
@@ -296,6 +330,18 @@ p{ margin: 0 0 1em; max-width: 60ch; }
   border-color: var(--pine-deep);
   color: var(--ivory);
 }
+
+/* Recherche et tri (boutique) */
+.shop-tools{
+  display:flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  margin-bottom: 14px;
+}
+.shop-tools .field{ flex: 1 1 220px; min-width: 0; }
+.shop-tools .field-tri{ flex: 0 1 220px; }
+.shop-count{ font-size:.88rem; color: var(--muted); margin: 0 0 30px; }
 
 .product-grid{
   display:grid;
@@ -318,12 +364,21 @@ p{ margin: 0 0 1em; max-width: 60ch; }
   padding: 5px 11px;
   letter-spacing: .02em;
 }
+.stock-badge{
+  position:absolute; top:12px; right:12px;
+  background: var(--pine-deep);
+  color: var(--ivory);
+  font-size: .72rem;
+  padding: 5px 11px;
+}
+.stock-badge.epuise{ background: var(--danger); }
+.product-card.epuise .product-photo img{ filter: grayscale(.6); opacity: .75; }
 .product-name{
   font-family: var(--font-display);
   font-size: 1.15rem;
   margin-bottom: 2px;
 }
-.product-cat{ font-size:.8rem; color:#8A8069; margin-bottom:8px; }
+.product-cat{ font-size:.8rem; color: var(--muted); margin-bottom:8px; }
 .product-price{
   font-family: var(--font-body);
   font-weight: 500;
@@ -373,7 +428,7 @@ p{ margin: 0 0 1em; max-width: 60ch; }
 .product-gallery .placeholder-photo{ aspect-ratio: 1/1.1; }
 .product-info .breadcrumb{
   font-size: .82rem;
-  color:#8A8069;
+  color: var(--muted);
   margin-bottom: 18px;
 }
 .product-info .price{
@@ -382,20 +437,24 @@ p{ margin: 0 0 1em; max-width: 60ch; }
   color: var(--pine-deep);
   margin-bottom: 20px;
 }
+.stock-info{ font-size: .9rem; color: var(--success); margin: -8px 0 16px; }
+.stock-info.faible{ color: var(--gold-text); }
+.stock-info.epuise{ color: var(--danger); font-weight: 500; }
 .qty-row{
   display:flex; align-items:center; gap: 18px;
   margin: 28px 0;
+  flex-wrap: wrap;
 }
 .qty-control{
   display:flex; align-items:center; border:1px solid var(--line);
 }
 .qty-control button{
   background:none; border:none; width:38px; height:40px;
-  cursor:pointer; font-size:1rem;
+  cursor:pointer; font-size:1rem; color: var(--ink);
 }
 .qty-control input{
   width: 44px; text-align:center; border:none; background:none;
-  font-family: var(--font-body); font-size: 1rem;
+  font-family: var(--font-body); font-size: 1rem; color: var(--ink);
 }
 .product-meta{
   margin-top: 30px;
@@ -403,7 +462,25 @@ p{ margin: 0 0 1em; max-width: 60ch; }
   padding-top: 20px;
 }
 .product-meta dl{ display:grid; grid-template-columns: 140px 1fr; row-gap: 10px; font-size:.92rem; }
-.product-meta dt{ color:#8A8069; }
+.product-meta dt{ color: var(--muted); }
+
+/* Avis clients */
+.etoiles{ color: var(--gold-text); letter-spacing: 2px; white-space: nowrap; }
+.avis-resume{ display:flex; align-items:center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.avis-resume .moyenne{ font-family: var(--font-display); font-size: 2rem; color: var(--pine-deep); }
+.avis-liste{ list-style:none; margin: 24px 0 0; padding:0; display:grid; gap: 22px; max-width: 760px; }
+.avis-liste li{ border-top: 1px solid var(--line); padding-top: 18px; }
+.avis-auteur{ font-weight: 500; }
+.avis-date{ font-size: .82rem; color: var(--muted); }
+.avis-liste p{ margin: 8px 0 0; }
+.avis-lien-note{ font-size:.9rem; color: var(--ink); text-decoration: underline; }
+
+.note-choix{ display:flex; gap: 4px; border: none; padding: 0; margin: 0; }
+.note-choix legend{ font-size:.85rem; margin-bottom: 8px; color:#5A5343; padding: 0; }
+.note-choix input{ position:absolute; opacity:0; width:1px; height:1px; }
+.note-choix label{ font-size: 1.8rem; cursor:pointer; color: var(--line); line-height: 1; padding: 2px; }
+.note-choix label.active{ color: var(--gold-text); }
+.note-choix input:focus-visible + label{ outline: 2px solid var(--gold-dark); outline-offset: 2px; }
 
 /* =========================================================
    Panier
@@ -411,7 +488,7 @@ p{ margin: 0 0 1em; max-width: 60ch; }
 .cart-table{ width:100%; border-collapse: collapse; }
 .cart-table th{
   text-align:left; font-weight:500; font-size:.8rem;
-  color:#8A8069; padding-bottom: 14px; border-bottom:1px solid var(--line);
+  color: var(--muted); padding-bottom: 14px; border-bottom:1px solid var(--line);
 }
 .cart-table td{
   padding: 22px 0; border-bottom:1px solid var(--line); vertical-align:middle;
@@ -419,8 +496,9 @@ p{ margin: 0 0 1em; max-width: 60ch; }
 .cart-item{ display:flex; gap:18px; align-items:center; }
 .cart-item .placeholder-photo{ width:84px; height:84px; aspect-ratio:auto; }
 .cart-item-name{ font-family: var(--font-display); font-size:1.05rem; }
-.cart-item-cat{ font-size:.8rem; color:#8A8069; }
-.remove-link{ font-size:.82rem; color:#8A8069; text-decoration: underline; background:none; border:none; cursor:pointer; }
+.cart-item-cat{ font-size:.8rem; color: var(--muted); }
+.cart-item-alerte{ font-size:.82rem; color: var(--danger); }
+.remove-link{ font-size:.82rem; color: var(--muted); text-decoration: underline; background:none; border:none; cursor:pointer; padding: 0; }
 .cart-summary{
   margin-left:auto;
   max-width: 360px;
@@ -446,11 +524,14 @@ p{ margin: 0 0 1em; max-width: 60ch; }
   color: var(--ink);
 }
 .field input:focus, .field textarea:focus, .field select:focus{
-  outline: none;
-  border-color: var(--gold);
+  border-color: var(--gold-dark);
+}
+.field input:focus-visible, .field textarea:focus-visible, .field select:focus-visible{
+  outline: 2px solid var(--gold-dark);
+  outline-offset: 0;
 }
 .field textarea{ resize: vertical; min-height: 140px; }
-.form-note{ font-size:.85rem; color:#8A8069; margin-top: 10px; }
+.form-note{ font-size:.85rem; color: var(--muted); margin-top: 10px; }
 .form-success{
   display:none;
   background: var(--pine-deep); color: var(--ivory);
@@ -484,7 +565,7 @@ p{ margin: 0 0 1em; max-width: 60ch; }
 }
 .footer-grid{
   display:grid;
-  grid-template-columns: 1.3fr 1fr 1fr 1fr;
+  grid-template-columns: 1.3fr 1fr 1fr;
   gap: 40px;
   padding-bottom: 50px;
   border-bottom: 1px solid rgba(255,255,255,.14);
@@ -513,11 +594,11 @@ p{ margin: 0 0 1em; max-width: 60ch; }
   padding: 60px 0 20px;
   border-bottom: 1px solid var(--line);
 }
-.page-hero .breadcrumb{ font-size:.82rem; color:#8A8069; margin-bottom:14px; }
+.page-hero .breadcrumb{ font-size:.82rem; color: var(--muted); margin-bottom:14px; }
 
 .stat-row{ display:flex; gap: 60px; margin-top: 20px; }
 .stat-row div strong{ display:block; font-family: var(--font-display); font-size:2rem; color: var(--pine-deep); }
-.stat-row div span{ font-size:.85rem; color:#8A8069; }
+.stat-row div span{ font-size:.85rem; color: var(--muted); }
 
 /* =========================================================
    Utilitaires
@@ -539,6 +620,8 @@ p{ margin: 0 0 1em; max-width: 60ch; }
 }
 
 @media (max-width: 720px){
+  .container{ padding: 0 20px; }
+  .nav{ padding: 16px 20px; }
   .nav-links{
     position: absolute; top: 100%; left:0; right:0;
     background: var(--ivory);
@@ -547,17 +630,20 @@ p{ margin: 0 0 1em; max-width: 60ch; }
     border-bottom: 1px solid var(--line);
     max-height: 0;
     overflow:hidden;
-    transition: max-height .3s ease;
+    transition: max-height .3s ease, visibility .3s;
+    visibility: hidden; /* liens masqués non atteignables au clavier */
   }
-  .nav-links.open{ max-height: 300px; }
+  .nav-links.open{ max-height: 300px; visibility: visible; }
   .nav-links li{ border-top: 1px solid var(--line); }
-  .nav-links a{ display:block; padding: 16px 32px; }
+  .nav-links a{ display:block; padding: 16px 20px; }
   .nav-links a::after{ display:none; }
   .nav-toggle{ display:flex; }
   .product-grid{ grid-template-columns: 1fr 1fr; gap: 20px 16px; }
   .stat-row{ gap: 30px; flex-wrap:wrap; }
   .footer-grid{ grid-template-columns: 1fr; }
   .cart-summary{ margin-left:0; max-width:none; }
+  .cart-table{ display:block; overflow-x:auto; }
+  .section{ padding: 64px 0; }
 }
 
 @media (prefers-reduced-motion: reduce){

@@ -1,62 +1,120 @@
 /**
  * main.js
- * Chargé sur TOUTES les pages. Gère :
+ * Chargé sur TOUTES les pages (après produits.js). Gère :
+ *  - l'échappement HTML (protection contre l'injection de code / XSS)
  *  - le menu mobile
  *  - le panier (stocké en localStorage, donc uniquement dans le navigateur du client)
  *  - le rendu générique d'une carte produit
  *  - l'affichage de la grille boutique + ses filtres
  *  - l'affichage des produits "vedettes" sur la page d'accueil
- *  - le formulaire de contact, désormais enregistré dans Supabase
- *  - le formulaire newsletter (toujours en mode démonstration)
+ *  - le formulaire de contact, enregistré dans Supabase
+ *  - la mesure d'audience anonyme (sans cookie, sans adresse IP)
  */
 
 const PANIER_KEY = "atelier_panier";
+const QUANTITE_MAX = 99; // même limite que côté serveur (fonction creer-paiement)
+const CATEGORIES = { bijoux: "Bijoux", couronnes: "Couronnes de fleurs" };
+
+/* ---------- Sécurité : échappement des données avant insertion dans le HTML ---------- */
+function echapperHTML(valeur) {
+  return String(valeur ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/** N'accepte que les URL d'images en https:// (refuse javascript:, data:, etc.) */
+function urlImageSure(url) {
+  if (typeof url !== "string") return "";
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" ? u.href : "";
+  } catch (e) {
+    return "";
+  }
+}
+
+function libelleCategorie(cat) {
+  return CATEGORIES[cat] || "";
+}
 
 /* ---------- Menu mobile ---------- */
 function initNavToggle() {
   const toggle = document.querySelector(".nav-toggle");
   const links = document.querySelector(".nav-links");
   if (!toggle || !links) return;
+  toggle.setAttribute("aria-expanded", "false");
   toggle.addEventListener("click", () => {
-    links.classList.toggle("open");
+    const ouvert = links.classList.toggle("open");
+    toggle.setAttribute("aria-expanded", ouvert ? "true" : "false");
   });
 }
 
 /* ---------- Panier : lecture / écriture ---------- */
+function normaliserQuantite(q) {
+  const n = parseInt(q, 10);
+  if (!Number.isFinite(n) || n < 1) return 1;
+  return Math.min(n, QUANTITE_MAX);
+}
+
 function lirePanier() {
   try {
-    return JSON.parse(localStorage.getItem(PANIER_KEY)) || [];
+    const brut = JSON.parse(localStorage.getItem(PANIER_KEY));
+    if (!Array.isArray(brut)) return [];
+    // On ne garde que des lignes bien formées (le localStorage peut avoir été modifié)
+    const parId = new Map();
+    brut.forEach((l) => {
+      if (!l || typeof l.id !== "string" || !/^[a-z0-9-]{1,120}$/.test(l.id)) return;
+      const q = normaliserQuantite((parId.get(l.id) || 0) + normaliserQuantite(l.quantite));
+      parId.set(l.id, q);
+    });
+    return [...parId].map(([id, quantite]) => ({ id, quantite }));
   } catch (e) {
     return [];
   }
 }
 
 function ecrirePanier(panier) {
-  localStorage.setItem(PANIER_KEY, JSON.stringify(panier));
+  try {
+    localStorage.setItem(PANIER_KEY, JSON.stringify(panier));
+  } catch (e) {
+    console.warn("Impossible d'enregistrer le panier :", e);
+  }
   majCompteurPanier();
 }
 
+/** Quantité maximale autorisée pour un produit (stock et limite de 99). */
+function quantiteMax(id) {
+  const p = typeof trouverProduit === "function" ? trouverProduit(id) : null;
+  return Math.min(QUANTITE_MAX, p ? stockDisponible(p) : QUANTITE_MAX);
+}
+
+/** Ajoute au panier dans la limite du stock. Retourne la quantité réellement ajoutée. */
 function ajouterAuPanier(id, quantite = 1) {
   const panier = lirePanier();
   const ligne = panier.find((l) => l.id === id);
-  if (ligne) {
-    ligne.quantite += quantite;
-  } else {
-    panier.push({ id, quantite });
-  }
+  const max = quantiteMax(id);
+  const actuelle = ligne ? ligne.quantite : 0;
+  const nouvelle = Math.min(max, actuelle + normaliserQuantite(quantite));
+  const ajoutee = Math.max(0, nouvelle - actuelle);
+  if (ajoutee === 0) return 0;
+  if (ligne) ligne.quantite = nouvelle;
+  else panier.push({ id, quantite: nouvelle });
   ecrirePanier(panier);
+  return ajoutee;
 }
 
 function retirerDuPanier(id) {
-  const panier = lirePanier().filter((l) => l.id !== id);
-  ecrirePanier(panier);
+  ecrirePanier(lirePanier().filter((l) => l.id !== id));
 }
 
 function changerQuantite(id, quantite) {
   const panier = lirePanier();
   const ligne = panier.find((l) => l.id === id);
   if (!ligne) return;
-  ligne.quantite = Math.max(1, quantite);
+  ligne.quantite = Math.max(1, Math.min(normaliserQuantite(quantite), quantiteMax(id)));
   ecrirePanier(panier);
 }
 
@@ -65,8 +123,9 @@ function totalArticlesPanier() {
 }
 
 function majCompteurPanier() {
+  const total = totalArticlesPanier();
   document.querySelectorAll(".cart-count").forEach((el) => {
-    el.textContent = totalArticlesPanier();
+    el.textContent = total;
   });
 }
 
@@ -77,25 +136,33 @@ function formaterPrix(nombre) {
 
 /* ---------- Carte produit (réutilisée boutique + accueil + produits liés) ---------- */
 function carteProduitHTML(p) {
-  const libelleCat = p.categorie === "bijoux" ? "Bijoux" : "Couronne de fleurs";
-  const imageHTML = p.image_url 
-    ? `<img src="${p.image_url}" alt="${p.nom}" style="width:100%; height:100%; object-fit:cover;">` 
-    : `<div class="placeholder-photo"><span>${p.nom}</span></div>`;
+  const nom = echapperHTML(p.nom);
+  const slug = echapperHTML(p.slug);
+  const image = urlImageSure(p.image_url);
+  const imageHTML = image
+    ? `<img src="${echapperHTML(image)}" alt="${nom}" loading="lazy" decoding="async" width="300" height="400" style="width:100%; height:100%; object-fit:cover;">`
+    : `<div class="placeholder-photo"><span>${nom}</span></div>`;
+  const stock = stockDisponible(p);
+  const epuise = stock === 0;
+  const badge = epuise
+    ? `<span class="stock-badge epuise">Épuisé</span>`
+    : stock <= 3 ? `<span class="stock-badge">Plus que ${stock}</span>` : "";
 
   return `
-    <article class="product-card" data-categorie="${p.categorie}">
-      <a href="produit.html?id=${p.slug}">
+    <article class="product-card${epuise ? " epuise" : ""}" data-categorie="${echapperHTML(p.categorie)}">
+      <a href="produit.html?id=${encodeURIComponent(p.slug)}">
         <div class="product-photo" style="overflow:hidden;">
           ${imageHTML}
-          ${p.tag ? `<span class="product-tag">${p.tag}</span>` : ""}
+          ${p.tag ? `<span class="product-tag">${echapperHTML(p.tag)}</span>` : ""}
+          ${badge}
         </div>
-        <h3 class="product-name">${p.nom}</h3>
+        <h3 class="product-name">${nom}</h3>
       </a>
-      <div class="product-cat">${libelleCat}</div>
+      <div class="product-cat">${echapperHTML(libelleCategorie(p.categorie))}</div>
       <div class="product-price">${formaterPrix(p.prix)}</div>
-      <button class="btn btn-outline product-add" data-add-to-cart="${p.slug}">
-        Ajouter au panier
-      </button>
+      ${epuise
+        ? `<button type="button" class="btn btn-outline product-add" disabled>Épuisé</button>`
+        : `<button type="button" class="btn btn-outline product-add" data-add-to-cart="${slug}" aria-label="Ajouter ${nom} au panier">Ajouter au panier</button>`}
     </article>
   `;
 }
@@ -111,17 +178,67 @@ function initBoutique() {
 
   const filtres = document.querySelectorAll(".filter-btn");
   const params = new URLSearchParams(window.location.search);
-  const catInitiale = params.get("categorie") || "tout";
+  let catInitiale = params.get("categorie") || "tout";
+  if (catInitiale !== "tout" && !CATEGORIES[catInitiale]) catInitiale = "tout";
+
+  const champRecherche = document.getElementById("recherche");
+  const champTri = document.getElementById("tri");
+  const compteur = document.getElementById("shop-count");
+  let catActuelle = catInitiale;
+  if (champRecherche && params.get("q")) champRecherche.value = params.get("q").slice(0, 80);
+
+  const normaliser = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+
+  function trier(liste, mode) {
+    const copie = [...liste];
+    if (mode === "prix-asc") copie.sort((a, b) => a.prix - b.prix);
+    else if (mode === "prix-desc") copie.sort((a, b) => b.prix - a.prix);
+    else if (mode === "nouveautes") copie.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    else copie.sort((a, b) => String(a.nom).localeCompare(String(b.nom), "fr"));
+    // Les pièces épuisées passent en fin de liste
+    return copie.sort((a, b) => (stockDisponible(a) === 0) - (stockDisponible(b) === 0));
+  }
 
   function appliquerFiltre(cat) {
-    const liste = cat === "tout" ? PRODUITS : PRODUITS.filter((p) => p.categorie === cat);
-    afficherProduits(grid, liste);
-    filtres.forEach((btn) => btn.classList.toggle("active", btn.dataset.filter === cat));
+    catActuelle = cat;
+    const mots = normaliser(champRecherche ? champRecherche.value : "").split(/\s+/).filter(Boolean);
+    let liste = cat === "tout" ? PRODUITS : PRODUITS.filter((p) => p.categorie === cat);
+    if (mots.length) {
+      liste = liste.filter((p) => {
+        const texte = normaliser([p.nom, p.description, p.tag, libelleCategorie(p.categorie)].join(" "));
+        return mots.every((m) => texte.includes(m));
+      });
+    }
+    liste = trier(liste, champTri ? champTri.value : "nom");
+
+    if (liste.length === 0) {
+      grid.innerHTML = `<p>${PRODUITS_ERREUR
+        ? "La boutique est momentanément indisponible, merci de réessayer plus tard."
+        : mots.length ? "Aucune pièce ne correspond à votre recherche." : "Aucun produit dans cette catégorie pour le moment."}</p>`;
+    } else {
+      afficherProduits(grid, liste);
+    }
+    if (compteur) compteur.textContent = `${liste.length} pièce${liste.length > 1 ? "s" : ""}`;
+    filtres.forEach((btn) => {
+      const actif = btn.dataset.filter === cat;
+      btn.classList.toggle("active", actif);
+      btn.setAttribute("aria-pressed", actif ? "true" : "false");
+    });
   }
 
   filtres.forEach((btn) => {
-    btn.addEventListener("click", () => appliquerFiltre(btn.dataset.filter));
+    btn.addEventListener("click", () => {
+      appliquerFiltre(btn.dataset.filter);
+      const url = btn.dataset.filter === "tout" ? "boutique.html" : `boutique.html?categorie=${btn.dataset.filter}`;
+      history.replaceState(null, "", url);
+    });
   });
+  let minuteur;
+  champRecherche?.addEventListener("input", () => {
+    clearTimeout(minuteur);
+    minuteur = setTimeout(() => appliquerFiltre(catActuelle), 150);
+  });
+  champTri?.addEventListener("change", () => appliquerFiltre(catActuelle));
 
   appliquerFiltre(catInitiale);
 }
@@ -141,33 +258,18 @@ function initAjoutPanierGlobal() {
     if (!btn) return;
     e.preventDefault();
     const id = btn.dataset.addToCart;
+    if (!id || btn.disabled) return;
     const qtyInput = document.getElementById("qty-input");
-    const quantite = qtyInput && btn.id === "add-to-cart-detail" ? parseInt(qtyInput.value, 10) || 1 : 1;
-    ajouterAuPanier(id, quantite);
+    const quantite = qtyInput && btn.id === "add-to-cart-detail" ? normaliserQuantite(qtyInput.value) : 1;
+    const ajoutee = ajouterAuPanier(id, quantite);
 
     const libelleOriginal = btn.textContent;
-    btn.textContent = "Ajouté ✓";
+    btn.textContent = ajoutee > 0 ? "Ajouté ✓" : "Stock maximum atteint";
     btn.disabled = true;
     setTimeout(() => {
       btn.textContent = libelleOriginal;
       btn.disabled = false;
     }, 1200);
-  });
-}
-
-/* ---------- Formulaire newsletter (démo, sans backend) ---------- */
-function initNewsletter() {
-  document.querySelectorAll(".newsletter-form").forEach((form) => {
-    form.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const input = form.querySelector("input[type='email']");
-      const message = form.querySelector(".newsletter-message");
-      if (message) {
-        message.textContent = `Merci, ${input.value} est bien inscrite à la newsletter.`;
-        message.style.display = "block";
-      }
-      form.reset();
-    });
   });
 }
 
@@ -179,28 +281,101 @@ function initContact() {
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const bouton = form.querySelector("button[type='submit']");
+    const succes = document.getElementById("contact-success");
+    const erreurEl = document.getElementById("contact-erreur");
+    if (succes) succes.style.display = "none";
+    if (erreurEl) erreurEl.style.display = "none";
+
+    const donnees = {
+      nom: document.getElementById("nom").value.trim(),
+      email: document.getElementById("email").value.trim(),
+      sujet: document.getElementById("sujet").value,
+      message: document.getElementById("message").value.trim(),
+    };
+
+    if (!donnees.nom || !donnees.email || !donnees.message) {
+      if (erreurEl) {
+        erreurEl.textContent = "Merci de remplir votre nom, votre e-mail et votre message.";
+        erreurEl.style.display = "block";
+      }
+      return;
+    }
+
     const libelleOriginal = bouton.textContent;
     bouton.disabled = true;
     bouton.textContent = "Envoi en cours...";
 
-    const { error } = await supabaseClient.from("messages_contact").insert({
-      nom: document.getElementById("nom").value,
-      email: document.getElementById("email").value,
-      sujet: document.getElementById("sujet").value,
-      message: document.getElementById("message").value,
-    });
+    const { error } = await supabaseClient.from("messages_contact").insert(donnees);
 
     bouton.disabled = false;
     bouton.textContent = libelleOriginal;
 
     if (error) {
       console.error("Erreur d'envoi du message :", error);
-      alert("Le message n'a pas pu être envoyé, merci de réessayer.");
+      if (erreurEl) {
+        erreurEl.textContent = "Le message n'a pas pu être envoyé, merci de vérifier les champs et de réessayer.";
+        erreurEl.style.display = "block";
+      }
       return;
     }
 
-    document.getElementById("contact-success").style.display = "block";
+    if (succes) succes.style.display = "block";
     form.reset();
+  });
+}
+
+/* ---------- Visuels et compteur alimentés par le catalogue ---------- */
+function initVisuelsCatalogue() {
+  // Ex. <div data-visuel-produit="couronnes"> : photo du favori de la catégorie
+  document.querySelectorAll("[data-visuel-produit]").forEach((el) => {
+    const cat = el.dataset.visuelProduit;
+    const avecPhoto = PRODUITS.filter((p) => (!cat || p.categorie === cat) && urlImageSure(p.image_url));
+    const p = avecPhoto.find((x) => x.favori) || avecPhoto[0];
+    if (!p) return;
+    el.textContent = "";
+    el.style.position = "relative";
+    const img = document.createElement("img");
+    img.src = urlImageSure(p.image_url);
+    img.alt = p.nom;
+    img.loading = "lazy";
+    img.style.cssText = "position:absolute; inset:0; width:100%; height:100%; object-fit:cover;";
+    el.appendChild(img);
+  });
+  const nb = document.getElementById("nb-pieces");
+  if (nb && PRODUITS.length) nb.textContent = `${PRODUITS.length} créations`;
+}
+
+/* ---------- Mesure d'audience anonyme ----------
+ * Aucun cookie, aucune adresse IP, aucun identifiant : on enregistre seulement la page vue,
+ * le produit consulté et le site d'origine (ex. "instagram.com").
+ * Respecte "Do Not Track" ; désactivée sur l'admin et pour les navigateurs marqués par l'admin.
+ */
+const PAGES_SUIVIES = ["index", "boutique", "produit", "panier", "contact", "cgv", "mentions-legales", "avis", "404"];
+
+function enregistrerVisite() {
+  try {
+    if (navigator.doNotTrack === "1" || window.doNotTrack === "1") return;
+    if (localStorage.getItem("judit_sans_stats") === "1") return;
+  } catch (e) {}
+  const fichier = (location.pathname.split("/").pop() || "index.html").replace(/\.html$/, "");
+  const page = document.body.dataset.page || fichier || "index";
+  if (!PAGES_SUIVIES.includes(page)) return;
+
+  let produit = null;
+  if (page === "produit") {
+    const id = new URLSearchParams(location.search).get("id");
+    if (id && /^[a-z0-9-]{1,120}$/.test(id)) produit = id;
+  }
+  let source = null;
+  try {
+    if (document.referrer) {
+      const h = new URL(document.referrer).hostname.toLowerCase().replace(/^www\./, "");
+      if (h && h !== location.hostname && /^[a-z0-9.-]{1,100}$/.test(h)) source = h;
+    }
+  } catch (e) {}
+
+  supabaseClient.from("visites").insert({ page, produit, source }).then(({ error }) => {
+    if (error) console.warn("Statistiques indisponibles :", error.message);
   });
 }
 
@@ -210,12 +385,13 @@ document.addEventListener("DOMContentLoaded", () => {
   initNavToggle();
   majCompteurPanier();
   initAjoutPanierGlobal();
-  initNewsletter();
   initContact();
+  enregistrerVisite();
 });
 
 // Ce qui affiche des produits attend que Supabase ait répondu.
 quandPret(() => {
   initBoutique();
   initVedettes();
+  initVisuelsCatalogue();
 });

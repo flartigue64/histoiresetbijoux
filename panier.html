@@ -3,36 +3,43 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Judit création</title>
-<meta name="description" content="Votre panier — Atelier Fleur & Or, bijoux et couronnes de fleurs faits main.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://ylqfehmmqsvmidycttfj.supabase.co; connect-src 'self' https://ylqfehmmqsvmidycttfj.supabase.co wss://ylqfehmmqsvmidycttfj.supabase.co https://api.emailjs.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="no-referrer">
+<title>Panier — Judit création</title>
+<meta name="description" content="Votre panier — Judit création, bijoux et couronnes de fleurs faits main.">
+<meta name="robots" content="noindex">
+<meta property="og:site_name" content="Judit création">
+<meta property="og:locale" content="fr_FR">
+<meta property="og:title" content="Panier — Judit création">
+<meta property="og:description" content="Votre panier — Judit création, bijoux et couronnes de fleurs faits main.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;1,9..144,500&family=Jost:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/css/style.css">
 </head>
-<body>
+<body data-page="panier">
+<a class="skip-link" href="#contenu">Aller au contenu</a>
 
 <header class="site-header">
-  <nav class="nav">
+  <nav class="nav" aria-label="Navigation principale">
     <a href="index.html" class="logo">Judit création</a>
-    <button class="nav-toggle" aria-label="Ouvrir le menu">
+    <button class="nav-toggle" aria-label="Ouvrir le menu" aria-controls="menu-principal">
       <span></span><span></span><span></span>
     </button>
-    <ul class="nav-links">
+    <ul class="nav-links" id="menu-principal">
       <li><a href="index.html">Accueil</a></li>
       <li><a href="boutique.html">Boutique</a></li>
       <li><a href="contact.html">Contact</a></li>
     </ul>
     <div class="nav-actions">
       <a href="panier.html" class="cart-link active">
-        Panier <span class="cart-count">0</span>
+        Panier <span class="cart-count" aria-label="articles dans le panier">0</span>
       </a>
     </div>
   </nav>
 </header>
 
-<main>
-
+<main id="contenu">
   <section class="page-hero">
     <div class="container">
       <span class="breadcrumb">Accueil / Panier</span>
@@ -69,15 +76,15 @@
 
           <div class="field">
             <label for="commande-nom">Nom</label>
-            <input type="text" id="commande-nom" required placeholder="Votre nom">
+            <input type="text" id="commande-nom" required maxlength="200" autocomplete="name" placeholder="Votre nom">
           </div>
           <div class="field">
             <label for="commande-email">E-mail</label>
-            <input type="email" id="commande-email" required placeholder="votre@email.fr">
+            <input type="email" id="commande-email" required maxlength="320" autocomplete="email" placeholder="votre@email.fr">
           </div>
           <div class="field">
             <label for="commande-adresse">Adresse de livraison</label>
-            <textarea id="commande-adresse" required placeholder="Votre adresse complète"></textarea>
+            <textarea id="commande-adresse" required maxlength="1000" autocomplete="street-address" placeholder="Votre adresse complète"></textarea>
           </div>
 
           <div class="cart-summary-row">
@@ -93,10 +100,14 @@
             <span id="cart-total">0,00 €</span>
           </div>
 
-          <button type="button" class="btn btn-gold" id="btn-commander" style="width:100%; justify-content:center; margin-top:20px;">Payer en ligne</button>
+          <label for="commande-cgv" style="display:flex; gap:10px; align-items:flex-start; margin-top:16px; font-size:.9rem; cursor:pointer;">
+            <input type="checkbox" id="commande-cgv" required style="margin-top:4px;">
+            <span>J'ai lu et j'accepte les <a href="cgv.html" target="_blank" rel="noopener">conditions générales de vente</a>.</span>
+          </label>
+
+          <button type="button" class="btn btn-gold" id="btn-commander" style="width:100%; justify-content:center; margin-top:20px;">Commander avec obligation de paiement</button>
           <p class="form-note" style="text-align:center;">Paiement sécurisé par Stripe : vos données bancaires ne transitent jamais par ce site.</p>
-          <p class="form-note" id="commande-erreur" style="display:none; color:#b3261e;"></p>
-          <p class="form-success" id="commande-success" style="display:none;">Merci ! Votre commande a bien été enregistrée, je vous recontacte rapidement pour la confirmer.</p>
+          <p class="form-note" id="commande-erreur" role="alert" style="display:none; color:#b3261e;"></p>
 
           <a href="boutique.html" class="btn btn-outline" style="width:100%; justify-content:center; margin-top:12px;">Continuer mes achats</a>
         </div>
@@ -120,7 +131,6 @@
 
     </div>
   </section>
-
 </main>
 
 <footer class="site-footer">
@@ -143,13 +153,7 @@
         <ul>
           <li><a href="contact.html">Contact</a></li>
           <li><a href="mentions-legales.html">Mentions légales</a></li>
-        </ul>
-      </div>
-      <div>
-        <h4>Suivez l'atelier</h4>
-        <ul>
-          <li><a href="#">Instagram</a></li>
-          <li><a href="#">Pinterest</a></li>
+          <li><a href="cgv.html">CGV</a></li>
         </ul>
       </div>
     </div>
@@ -160,9 +164,8 @@
   </div>
 </footer>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
-
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js" integrity="sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4.4.1/dist/email.min.js" integrity="sha384-SALc35EccAf6RzGw4iNsyj7kTPr33K7RoGzYu+7heZhT8s0GZouafRiCg1qy44AS" crossorigin="anonymous"></script>
 <script src="assets/js/produits.js"></script>
 <script src="assets/js/main.js"></script>
 <script src="assets/js/panier.js"></script>

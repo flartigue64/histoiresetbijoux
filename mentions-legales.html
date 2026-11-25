@@ -3,6 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://ylqfehmmqsvmidycttfj.supabase.co; connect-src 'self' https://ylqfehmmqsvmidycttfj.supabase.co wss://ylqfehmmqsvmidycttfj.supabase.co https://api.emailjs.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Mentions légales — Judit création</title>
 <meta name="description" content="Mentions légales, politique de confidentialité et informations légales du site Judit création.">
 <meta name="robots" content="noindex, follow">
@@ -20,28 +22,29 @@
   .legal .maj { font-size: 0.9em; opacity: 0.7; }
 </style>
 </head>
-<body>
+<body data-page="mentions-legales">
+<a class="skip-link" href="#contenu">Aller au contenu</a>
 
 <header class="site-header">
-  <nav class="nav">
+  <nav class="nav" aria-label="Navigation principale">
     <a href="index.html" class="logo">Judit création</a>
-    <button class="nav-toggle" aria-label="Ouvrir le menu">
+    <button class="nav-toggle" aria-label="Ouvrir le menu" aria-controls="menu-principal">
       <span></span><span></span><span></span>
     </button>
-    <ul class="nav-links">
+    <ul class="nav-links" id="menu-principal">
       <li><a href="index.html">Accueil</a></li>
       <li><a href="boutique.html">Boutique</a></li>
       <li><a href="contact.html">Contact</a></li>
     </ul>
     <div class="nav-actions">
       <a href="panier.html" class="cart-link">
-        Panier <span class="cart-count">0</span>
+        Panier <span class="cart-count" aria-label="articles dans le panier">0</span>
       </a>
     </div>
   </nav>
 </header>
 
-<main>
+<main id="contenu">
 
   <section class="page-hero">
     <div class="container">
@@ -115,13 +118,16 @@
         </ul>
         <p>
           Aucune donnée n'est utilisée à des fins de prospection commerciale ni vendue à des tiers.
-          Aucune donnée de paiement n'est collectée via ce site à ce jour.
+          Aucune donnée bancaire n'est collectée ni conservée par ce site : le paiement est réalisé
+          directement sur la page sécurisée de notre prestataire de paiement Stripe.
         </p>
 
         <h3>Destinataires et sous-traitants</h3>
         <p>Vos données ne sont accessibles qu'à l'éditeur et aux prestataires techniques strictement nécessaires :</p>
         <ul>
-          <li><strong>Supabase</strong> : stockage sécurisé des commandes (base de données).</li>
+          <li><strong>Supabase</strong> : stockage sécurisé des commandes et des messages (base de données).</li>
+          <li><strong>Stripe</strong> : traitement sécurisé des paiements par carte (nom, e-mail, montant de la commande, données de carte saisies sur la page Stripe).</li>
+          <li><strong>jsDelivr</strong> : diffusion de bibliothèques techniques du site (votre adresse IP est transmise lors de l'affichage des pages).</li>
           <li><strong>EmailJS</strong> : envoi des e-mails de confirmation de commande.</li>
           <li><strong>Google Fonts</strong> : chargement des polices d'écriture (votre adresse IP est transmise à Google lors de l'affichage des pages).</li>
           <li>Le transporteur choisi, uniquement pour la livraison (nom, adresse).</li>
@@ -226,13 +232,7 @@
         <ul>
           <li><a href="contact.html">Contact</a></li>
           <li><a href="mentions-legales.html">Mentions légales</a></li>
-        </ul>
-      </div>
-      <div>
-        <h4>Suivez l'atelier</h4>
-        <ul>
-          <li><a href="#">Instagram</a></li>
-          <li><a href="#">Pinterest</a></li>
+          <li><a href="cgv.html">CGV</a></li>
         </ul>
       </div>
     </div>
@@ -243,7 +243,7 @@
   </div>
 </footer>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js" integrity="sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O" crossorigin="anonymous"></script>
 <script src="assets/js/produits.js"></script>
 <script src="assets/js/main.js"></script>
 </body>
