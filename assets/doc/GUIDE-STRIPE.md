@@ -2,8 +2,10 @@
 
 ## Comment ça marche
 
-1. La cliente clique sur **Payer en ligne**. La commande est enregistrée dans Supabase avec le statut `en_attente`.
-2. La fonction Supabase `creer-paiement` **recalcule le montant avec les vrais prix de la base** (le navigateur ne peut pas les falsifier), crée la session Stripe et renvoie l'adresse de la page de paiement.
+1. La cliente accepte les CGV et clique sur **Commander avec obligation de paiement**. Le navigateur envoie seulement ses coordonnées et la liste `slug + quantité` à la fonction Supabase `creer-paiement`.
+2. `creer-paiement` lit **les vrais prix dans la base**, enregistre elle-même la commande (`en_attente`) et ses lignes, crée la session Stripe et renvoie l'adresse de la page de paiement. Le navigateur n'a **aucun droit d'écriture** sur les tables `commandes` et `commande_lignes`.
+
+> Le code source des 3 fonctions est dans `supabase/functions/` et la migration de sécurité dans `supabase/migrations/`.
 3. La cliente paie sur la page **hébergée par Stripe** (carte, 3D Secure géré par Stripe). Vos fichiers ne voient jamais de numéro de carte.
 4. Au retour sur `panier.html`, la fonction `verifier-paiement` **interroge Stripe** : seulement si le paiement est réellement encaissé, la commande passe en `payee`, les e-mails partent et le panier est vidé.
 5. En parallèle, Stripe appelle `stripe-webhook`, qui marque la commande `payee` même si la cliente ferme son navigateur avant le retour.

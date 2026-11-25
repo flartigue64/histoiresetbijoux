@@ -1,10 +1,13 @@
 /**
  * admin.js
- * Utilisé uniquement par admin.html.
- * Réservé à la personne qui possède un compte Supabase Auth (créé une fois
- * dans le tableau de bord Supabase — voir les instructions fournies).
- * Permet d'ajouter, modifier et supprimer des produits sans toucher au code,
- * et de choisir (étoile) le bijou et la couronne mis en avant sur l'accueil.
+ * Utilisé uniquement par admin.html (chargé après produits.js et main.js).
+ * Réservé aux comptes Supabase Auth présents dans la table "admins".
+ * La vraie protection est côté base (RLS) : ce fichier ne fait qu'afficher l'interface.
+ *
+ * Permet d'ajouter, modifier et supprimer des produits (avec stock) sans toucher au code,
+ * de choisir (étoile) le bijou et la couronne mis en avant sur l'accueil,
+ * de suivre les commandes (préparée / expédiée + suivi colis), de modérer les avis,
+ * de consulter les messages et les statistiques de visite, et d'exporter les données (CSV).
  */
 
 const loginSection = document.getElementById("admin-login");
@@ -14,35 +17,75 @@ const loginErreur = document.getElementById("login-erreur");
 const btnLogout = document.getElementById("btn-logout");
 const produitForm = document.getElementById("produit-form");
 const listeProduitsEl = document.getElementById("liste-produits");
+const listeCommandesEl = document.getElementById("liste-commandes");
+const listeMessagesEl = document.getElementById("liste-messages");
+const listeAvisEl = document.getElementById("liste-avis");
+const statsEl = document.getElementById("stats-visites");
 const detailsRows = document.getElementById("details-rows");
 const btnAjouterDetail = document.getElementById("btn-ajouter-detail");
 const formTitre = document.getElementById("form-titre");
 const btnAnnulerEdition = document.getElementById("btn-annuler-edition");
 
 let idEnEdition = null; // id (uuid) du produit en cours de modification, ou null pour un ajout
+let produitsAdmin = [];
+let utilisateurAffiche = null;
 
 /* ---------- Authentification ---------- */
-function afficherSelonSession(session) {
-  if (session) {
-    loginSection.style.display = "none";
-    panelSection.style.display = "block";
-    chargerListeAdmin();
-  } else {
+async function estAdmin(userId) {
+  const { data, error } = await supabaseClient.from("admins").select("user_id").eq("user_id", userId).maybeSingle();
+  if (error) {
+    console.error("Vérification admin impossible :", error);
+    return false;
+  }
+  return !!data;
+}
+
+async function afficherSelonSession(session) {
+  const userId = session?.user?.id || null;
+  if (userId === utilisateurAffiche) return; // évite de tout recharger à chaque rafraîchissement du jeton
+  utilisateurAffiche = userId;
+
+  if (!userId) {
     loginSection.style.display = "block";
     panelSection.style.display = "none";
+    return;
   }
+
+  if (!(await estAdmin(userId))) {
+    await supabaseClient.auth.signOut();
+    loginErreur.textContent = "Ce compte n'a pas accès à l'espace de gestion.";
+    loginErreur.style.display = "block";
+    return;
+  }
+
+  // Les visites de l'admin ne sont pas comptées dans les statistiques
+  try { localStorage.setItem("judit_sans_stats", "1"); } catch (e) {}
+
+  loginSection.style.display = "none";
+  panelSection.style.display = "block";
+  await chargerListeAdmin(); // d'abord les produits : leurs noms servent aux avis et aux statistiques
+  chargerCommandes();
+  chargerAvisAdmin();
+  chargerMessages();
+  chargerStats();
 }
 
 supabaseClient.auth.getSession().then(({ data }) => afficherSelonSession(data.session));
-supabaseClient.auth.onAuthStateChange((_event, session) => afficherSelonSession(session));
+supabaseClient.auth.onAuthStateChange((_event, session) => {
+  // Ne pas appeler Supabase directement dans ce callback (risque de blocage) : on diffère.
+  setTimeout(() => afficherSelonSession(session), 0);
+});
 
 loginForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   loginErreur.style.display = "none";
+  const bouton = loginForm.querySelector("button[type='submit']");
   const email = document.getElementById("login-email").value.trim();
   const motDePasse = document.getElementById("login-password").value;
 
+  bouton.disabled = true;
   const { error } = await supabaseClient.auth.signInWithPassword({ email, password: motDePasse });
+  bouton.disabled = false;
   if (error) {
     loginErreur.textContent = "E-mail ou mot de passe incorrect.";
     loginErreur.style.display = "block";
@@ -53,18 +96,36 @@ loginForm.addEventListener("submit", async (e) => {
 
 btnLogout.addEventListener("click", async () => {
   await supabaseClient.auth.signOut();
+  reinitialiserFormulaire();
 });
 
 /* ---------- Lignes "détails" dynamiques (ex : Matière / Longueur) ---------- */
 function ajouterLigneDetail(cle = "", valeur = "") {
   const ligne = document.createElement("div");
   ligne.className = "detail-row";
-  ligne.innerHTML = `
-    <input type="text" class="detail-cle" placeholder="Nom (ex : Matière)" value="${cle}">
-    <input type="text" class="detail-valeur" placeholder="Valeur (ex : Laiton doré)" value="${valeur}">
-    <button type="button" class="btn-supprimer-detail" aria-label="Supprimer cette ligne">✕</button>
-  `;
-  ligne.querySelector(".btn-supprimer-detail").addEventListener("click", () => ligne.remove());
+
+  const champCle = document.createElement("input");
+  champCle.type = "text";
+  champCle.className = "detail-cle";
+  champCle.placeholder = "Nom (ex : Matière)";
+  champCle.maxLength = 60;
+  champCle.value = cle;
+
+  const champValeur = document.createElement("input");
+  champValeur.type = "text";
+  champValeur.className = "detail-valeur";
+  champValeur.placeholder = "Valeur (ex : Laiton doré)";
+  champValeur.maxLength = 300;
+  champValeur.value = typeof valeur === "string" ? valeur : String(valeur ?? "");
+
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "btn-supprimer-detail";
+  btn.setAttribute("aria-label", "Supprimer cette ligne");
+  btn.textContent = "✕";
+  btn.addEventListener("click", () => ligne.remove());
+
+  ligne.append(champCle, champValeur, btn);
   detailsRows.appendChild(ligne);
 }
 
@@ -81,19 +142,21 @@ function lireDetailsFormulaire() {
 }
 
 function viderDetails() {
-  detailsRows.innerHTML = "";
+  detailsRows.textContent = "";
 }
 
 /* ---------- Génération automatique du slug à partir du nom ---------- */
 const champNom = document.getElementById("produit-nom-input");
 const champSlug = document.getElementById("produit-slug-input");
+const SLUG_VALIDE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 function genererSlug(texte) {
   return texte
     .toLowerCase()
-    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .normalize("NFD").replace(/\p{M}/gu, "")
     .replace(/[^a-z0-9]+/g, "-")
-    .replace(/(^-|-$)/g, "");
+    .replace(/(^-|-$)/g, "")
+    .slice(0, 120);
 }
 
 champNom.addEventListener("input", () => {
@@ -107,8 +170,16 @@ champSlug.addEventListener("input", () => {
 });
 
 /* ---------- Image du produit ---------- */
-const BUCKET_IMAGES = "produits"; // nom du bucket Supabase Storage (à créer si besoin, voir instructions)
-const TAILLE_MAX_IMAGE = 5 * 1024 * 1024; // 5 Mo
+const BUCKET_IMAGES = "produits";
+const TAILLE_MAX_IMAGE = 5 * 1024 * 1024; // 5 Mo (même limite que le bucket)
+const TYPES_IMAGES = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "image/avif": "avif",
+  "image/gif": "gif",
+};
+const PREFIXE_URL_IMAGES = `${SUPABASE_URL}/storage/v1/object/public/${BUCKET_IMAGES}/`;
 
 const champImage = document.getElementById("produit-image-input");
 const imagePreviewWrap = document.getElementById("image-preview-wrap");
@@ -122,17 +193,13 @@ champImage.addEventListener("change", () => {
   const fichier = champImage.files[0];
   if (!fichier) return;
   imageSupprimee = false;
-  const lecteur = new FileReader();
-  lecteur.onload = () => {
-    imagePreview.src = lecteur.result;
-    imagePreviewWrap.style.display = "block";
-  };
-  lecteur.readAsDataURL(fichier);
+  imagePreview.src = URL.createObjectURL(fichier);
+  imagePreviewWrap.style.display = "block";
 });
 
 btnSupprimerImage.addEventListener("click", () => {
   champImage.value = "";
-  imagePreview.src = "";
+  imagePreview.removeAttribute("src");
   imagePreviewWrap.style.display = "none";
   imageSupprimee = true;
 });
@@ -141,27 +208,70 @@ function afficherApercuImage(url) {
   imageUrlActuelle = url || null;
   imageSupprimee = false;
   champImage.value = "";
-  if (url) {
-    imagePreview.src = url;
+  const sure = urlImageSure(url);
+  if (sure) {
+    imagePreview.src = sure;
     imagePreviewWrap.style.display = "block";
   } else {
-    imagePreview.src = "";
+    imagePreview.removeAttribute("src");
     imagePreviewWrap.style.display = "none";
   }
 }
 
-async function televerserImage(fichier) {
-  const extension = (fichier.name.split(".").pop() || "jpg").toLowerCase();
+/**
+ * Allège la photo avant envoi : 1600 px maximum, format WebP (JPEG si le navigateur ne sait pas
+ * produire du WebP). Les GIF (animations) sont envoyés tels quels. Si la version compressée
+ * n'est pas plus légère, l'originale est conservée.
+ */
+const COTE_MAX_IMAGE = 1600;
+
+function canvasVersBlob(canvas, type, qualite) {
+  return new Promise((resolve) => canvas.toBlob(resolve, type, qualite));
+}
+
+async function compresserImage(fichier) {
+  if (fichier.type === "image/gif" || !window.createImageBitmap) return fichier;
+  try {
+    const bitmap = await createImageBitmap(fichier);
+    const ratio = Math.min(1, COTE_MAX_IMAGE / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * ratio);
+    canvas.height = Math.round(bitmap.height * ratio);
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close?.();
+    let blob = await canvasVersBlob(canvas, "image/webp", 0.82);
+    if (!blob || blob.type !== "image/webp") blob = await canvasVersBlob(canvas, "image/jpeg", 0.85);
+    if (!blob || blob.size >= fichier.size) return fichier;
+    return new File([blob], `photo.${TYPES_IMAGES[blob.type]}`, { type: blob.type });
+  } catch (e) {
+    console.warn("Compression impossible, envoi de la photo d'origine :", e);
+    return fichier;
+  }
+}
+
+async function televerserImage(fichierOriginal) {
+  const fichier = await compresserImage(fichierOriginal);
+  if (fichier.size > TAILLE_MAX_IMAGE) throw new Error("Image trop lourde même après compression");
+  const extension = TYPES_IMAGES[fichier.type];
   const nomFichier = `${crypto.randomUUID()}.${extension}`;
 
   const { error: erreurUpload } = await supabaseClient.storage
     .from(BUCKET_IMAGES)
-    .upload(nomFichier, fichier, { cacheControl: "3600", upsert: false });
+    .upload(nomFichier, fichier, { cacheControl: "3600", upsert: false, contentType: fichier.type });
 
   if (erreurUpload) throw erreurUpload;
 
   const { data } = supabaseClient.storage.from(BUCKET_IMAGES).getPublicUrl(nomFichier);
   return data.publicUrl;
+}
+
+/** Supprime une ancienne photo du stockage (si elle vient bien de notre bucket). Sans bloquer en cas d'échec. */
+async function supprimerImageStockage(url) {
+  if (typeof url !== "string" || !url.startsWith(PREFIXE_URL_IMAGES)) return;
+  const chemin = decodeURIComponent(url.slice(PREFIXE_URL_IMAGES.length).split("?")[0]);
+  if (!chemin || chemin.includes("/")) return;
+  const { error } = await supabaseClient.storage.from(BUCKET_IMAGES).remove([chemin]);
+  if (error) console.warn("Ancienne photo non supprimée :", error);
 }
 
 /* ---------- Liste des produits (admin) ---------- */
@@ -172,7 +282,8 @@ async function chargerListeAdmin() {
     listeProduitsEl.innerHTML = `<p class="form-note" style="color:#b3261e;">Impossible de charger les produits.</p>`;
     return;
   }
-  afficherListeAdmin(data);
+  produitsAdmin = data || [];
+  afficherListeAdmin(produitsAdmin);
 }
 
 function afficherListeAdmin(produits) {
@@ -185,39 +296,47 @@ function afficherListeAdmin(produits) {
       Cliquez sur l'étoile ★ pour choisir le bijou et la couronne affichés en illustration sur la page d'accueil
       (un seul favori par catégorie). Cliquez à nouveau sur une étoile pleine pour la retirer.
     </p>
+    <div class="admin-table-wrap">
     <table class="cart-table">
       <thead>
-        <tr><th title="Favori de l'accueil">★</th><th></th><th>Produit</th><th>Catégorie</th><th>Prix</th><th></th></tr>
+        <tr><th title="Favori de l'accueil">★</th><th></th><th>Produit</th><th>Catégorie</th><th>Prix</th><th>Stock</th><th></th></tr>
       </thead>
       <tbody>
-        ${produits.map((p) => `
+        ${produits.map((p) => {
+          const id = echapperHTML(p.id);
+          const image = urlImageSure(p.image_url);
+          return `
           <tr>
             <td>
-              <button type="button" data-favori="${p.id}"
+              <button type="button" data-favori="${id}"
                 aria-pressed="${p.favori ? "true" : "false"}"
                 aria-label="${p.favori ? "Retirer des favoris de l'accueil" : "Mettre en favori sur l'accueil"}"
                 title="${p.favori ? "Favori de l'accueil" : "Mettre en favori sur l'accueil"}"
                 style="background:none;border:none;cursor:pointer;font-size:24px;line-height:1;padding:4px;color:${p.favori ? "#c9a227" : "#9a9a9a"};">${p.favori ? "★" : "☆"}</button>
             </td>
-            <td>${p.image_url ? `<img src="${p.image_url}" alt="" style="width:44px;height:44px;object-fit:cover;border-radius:6px;display:block;">` : ""}</td>
-            <td>${p.nom}${p.tag ? ` <span class="product-tag">${p.tag}</span>` : ""}</td>
-            <td>${p.categorie === "bijoux" ? "Bijoux" : "Couronne de fleurs"}</td>
+            <td>${image ? `<img src="${echapperHTML(image)}" alt="" style="width:44px;height:44px;object-fit:cover;border-radius:6px;display:block;">` : ""}</td>
+            <td>${echapperHTML(p.nom)}${p.tag ? ` <span class="product-tag">${echapperHTML(p.tag)}</span>` : ""}</td>
+            <td>${echapperHTML(libelleCategorie(p.categorie))}</td>
             <td>${formaterPrix(p.prix)}</td>
+            <td>${p.stock === null || p.stock === undefined
+              ? `<span title="Réalisé à la commande">∞</span>`
+              : p.stock === 0 ? `<strong style="color:var(--danger);">Épuisé</strong>` : Number(p.stock)}</td>
             <td class="admin-actions">
-              <button type="button" class="btn btn-outline btn-sm" data-modifier="${p.id}">Modifier</button>
-              <button type="button" class="btn btn-supprimer btn-sm" data-supprimer="${p.id}">Supprimer</button>
+              <button type="button" class="btn btn-outline btn-sm" data-modifier="${id}">Modifier</button>
+              <button type="button" class="btn btn-supprimer btn-sm" data-supprimer="${id}">Supprimer</button>
             </td>
-          </tr>
-        `).join("")}
+          </tr>`;
+        }).join("")}
       </tbody>
     </table>
+    </div>
   `;
 
   listeProduitsEl.querySelectorAll("[data-favori]").forEach((btn) => {
-    btn.addEventListener("click", () => basculerFavori(btn.dataset.favori, produits, btn));
+    btn.addEventListener("click", () => basculerFavori(btn.dataset.favori, btn));
   });
   listeProduitsEl.querySelectorAll("[data-modifier]").forEach((btn) => {
-    btn.addEventListener("click", () => chargerProduitDansFormulaire(btn.dataset.modifier, produits));
+    btn.addEventListener("click", () => chargerProduitDansFormulaire(btn.dataset.modifier));
   });
   listeProduitsEl.querySelectorAll("[data-supprimer]").forEach((btn) => {
     btn.addEventListener("click", () => supprimerProduit(btn.dataset.supprimer));
@@ -225,15 +344,14 @@ function afficherListeAdmin(produits) {
 }
 
 /* ---------- Favori (étoile) : un seul par catégorie ---------- */
-async function basculerFavori(id, produits, bouton) {
-  const p = produits.find((prod) => prod.id === id);
+async function basculerFavori(id, bouton) {
+  const p = produitsAdmin.find((prod) => prod.id === id);
   if (!p) return;
 
   bouton.disabled = true;
   let erreur = null;
 
   if (p.favori) {
-    // Déjà favori : on le retire.
     ({ error: erreur } = await supabaseClient.from("produits").update({ favori: false }).eq("id", id));
   } else {
     // On retire l'ancien favori de la même catégorie, puis on pose le nouveau.
@@ -249,15 +367,15 @@ async function basculerFavori(id, produits, bouton) {
 
   if (erreur) {
     console.error("Erreur de mise à jour du favori :", erreur);
-    alert("Le favori n'a pas pu être enregistré. Vérifiez que la colonne « favori » a bien été ajoutée dans Supabase.");
+    alert("Le favori n'a pas pu être enregistré, merci de réessayer.");
     bouton.disabled = false;
     return;
   }
   chargerListeAdmin();
 }
 
-function chargerProduitDansFormulaire(id, produits) {
-  const p = produits.find((prod) => prod.id === id);
+function chargerProduitDansFormulaire(id) {
+  const p = produitsAdmin.find((prod) => prod.id === id);
   if (!p) return;
 
   idEnEdition = p.id;
@@ -271,6 +389,7 @@ function chargerProduitDansFormulaire(id, produits) {
   document.getElementById("produit-prix-input").value = p.prix;
   document.getElementById("produit-description-input").value = p.description || "";
   document.getElementById("produit-tag-input").value = p.tag || "";
+  document.getElementById("produit-stock-input").value = p.stock ?? "";
 
   afficherApercuImage(p.image_url);
 
@@ -290,6 +409,7 @@ function reinitialiserFormulaire() {
   champSlug.dataset.modifieManuellement = "";
   viderDetails();
   afficherApercuImage(null);
+  document.getElementById("produit-form-erreur").style.display = "none";
 }
 
 /* ---------- Ajout / modification ---------- */
@@ -297,27 +417,47 @@ produitForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   const erreurEl = document.getElementById("produit-form-erreur");
   erreurEl.style.display = "none";
+  const afficherErreur = (message) => {
+    erreurEl.textContent = message;
+    erreurEl.style.display = "block";
+  };
 
   const fichierImage = champImage.files[0];
-  if (fichierImage && fichierImage.size > TAILLE_MAX_IMAGE) {
-    erreurEl.textContent = "L'image est trop lourde (5 Mo maximum).";
-    erreurEl.style.display = "block";
+  if (fichierImage && !TYPES_IMAGES[fichierImage.type]) {
+    afficherErreur("Format de photo non accepté (JPG, PNG, WebP, AVIF ou GIF uniquement).");
+    return;
+  }
+  if (fichierImage && fichierImage.size > 25 * 1024 * 1024) {
+    afficherErreur("L'image est trop lourde (25 Mo maximum avant compression).");
     return;
   }
 
   const donnees = {
     nom: champNom.value.trim(),
-    slug: champSlug.value.trim(),
+    slug: champSlug.value.trim().toLowerCase(),
     categorie: document.getElementById("produit-categorie-input").value,
-    prix: parseFloat(document.getElementById("produit-prix-input").value),
+    prix: Math.round(parseFloat(document.getElementById("produit-prix-input").value) * 100) / 100,
     description: document.getElementById("produit-description-input").value.trim(),
     tag: document.getElementById("produit-tag-input").value.trim() || null,
     details: lireDetailsFormulaire(),
   };
+  const stockSaisi = document.getElementById("produit-stock-input").value.trim();
+  donnees.stock = stockSaisi === "" ? null : parseInt(stockSaisi, 10);
 
-  if (!donnees.nom || !donnees.slug || !donnees.categorie || isNaN(donnees.prix)) {
-    erreurEl.textContent = "Merci de remplir au moins le nom, l'identifiant web, la catégorie et le prix.";
-    erreurEl.style.display = "block";
+  if (!donnees.nom || !donnees.slug || !donnees.categorie || !Number.isFinite(donnees.prix)) {
+    afficherErreur("Merci de remplir au moins le nom, l'identifiant web, la catégorie et le prix.");
+    return;
+  }
+  if (!SLUG_VALIDE.test(donnees.slug) || donnees.slug.length > 120) {
+    afficherErreur("L'identifiant web ne doit contenir que des lettres minuscules sans accent, des chiffres et des tirets (ex : collier-aurore).");
+    return;
+  }
+  if (donnees.prix <= 0) {
+    afficherErreur("Le prix doit être supérieur à 0.");
+    return;
+  }
+  if (donnees.stock !== null && (!Number.isInteger(donnees.stock) || donnees.stock < 0)) {
+    afficherErreur("Le stock doit être un nombre entier positif (ou vide pour « sur commande »).");
     return;
   }
 
@@ -326,10 +466,12 @@ produitForm.addEventListener("submit", async (e) => {
   bouton.disabled = true;
 
   // Gestion de la photo : on l'envoie sur Supabase Storage avant d'enregistrer le produit.
+  let nouvelleImage = null;
   try {
     if (fichierImage) {
       bouton.textContent = "Envoi de la photo...";
-      donnees.image_url = await televerserImage(fichierImage);
+      nouvelleImage = await televerserImage(fichierImage);
+      donnees.image_url = nouvelleImage;
     } else if (imageSupprimee) {
       donnees.image_url = null;
     } else if (idEnEdition) {
@@ -341,8 +483,7 @@ produitForm.addEventListener("submit", async (e) => {
     console.error("Erreur d'envoi de la photo :", erreurUpload);
     bouton.disabled = false;
     bouton.textContent = libelleOriginal;
-    erreurEl.textContent = "L'envoi de la photo a échoué, merci de réessayer.";
-    erreurEl.style.display = "block";
+    afficherErreur("L'envoi de la photo a échoué, merci de réessayer.");
     return;
   }
 
@@ -360,11 +501,18 @@ produitForm.addEventListener("submit", async (e) => {
 
   if (error) {
     console.error("Erreur d'enregistrement du produit :", error);
-    erreurEl.textContent = error.message && error.message.includes("duplicate")
-      ? "Cet identifiant web (slug) est déjà utilisé par un autre produit."
-      : "Une erreur est survenue, merci de réessayer.";
-    erreurEl.style.display = "block";
+    if (nouvelleImage) supprimerImageStockage(nouvelleImage); // photo devenue inutile
+    afficherErreur(
+      error.code === "23505" || (error.message && error.message.includes("duplicate"))
+        ? "Cet identifiant web (slug) est déjà utilisé par un autre produit."
+        : "Une erreur est survenue, merci de vérifier les champs et de réessayer."
+    );
     return;
+  }
+
+  // L'ancienne photo a été remplacée ou retirée : on la supprime du stockage
+  if (idEnEdition && imageUrlActuelle && donnees.image_url !== imageUrlActuelle) {
+    supprimerImageStockage(imageUrlActuelle);
   }
 
   reinitialiserFormulaire();
@@ -373,12 +521,396 @@ produitForm.addEventListener("submit", async (e) => {
 
 /* ---------- Suppression ---------- */
 async function supprimerProduit(id) {
-  if (!confirm("Supprimer définitivement ce produit ?")) return;
+  const p = produitsAdmin.find((prod) => prod.id === id);
+  if (!p) return;
+  if (!confirm(`Supprimer définitivement « ${p.nom} » ?`)) return;
   const { error } = await supabaseClient.from("produits").delete().eq("id", id);
   if (error) {
     console.error("Erreur de suppression :", error);
     alert("La suppression a échoué, merci de réessayer.");
     return;
   }
+  if (p.image_url) supprimerImageStockage(p.image_url);
+  if (idEnEdition === id) reinitialiserFormulaire();
   chargerListeAdmin();
+}
+
+/* ---------- Commandes : suivi de préparation et d'expédition ---------- */
+const LIBELLES_STATUT = {
+  en_attente: "En attente de paiement",
+  payee: "Payée — à préparer",
+  preparee: "Préparée",
+  expediee: "Expédiée",
+  annulee: "Annulée",
+  expiree: "Expirée",
+};
+const FILTRES_COMMANDES = {
+  a_traiter: ["payee", "preparee"],
+  expediees: ["expediee"],
+  payees: ["payee", "preparee", "expediee"],
+  toutes: null,
+};
+let commandesAdmin = [];
+const commandesGardeesVisibles = new Set(); // commandes modifiées à l'instant : restent affichées quel que soit le filtre
+
+/** Adresse publique du site (même dossier que admin.html) */
+function adresseSite(page) {
+  return new URL(page, location.href).href;
+}
+
+function lienAvis(c) {
+  return adresseSite(`avis.html?c=${encodeURIComponent(c.avis_token)}`);
+}
+
+function mailtoExpedition(c) {
+  const suivi = c.numero_suivi
+    ? `\nTransporteur : ${c.transporteur || "—"}\nNuméro de suivi : ${c.numero_suivi}\n`
+    : "\n";
+  const corps =
+`Bonjour ${c.nom_client},
+
+Bonne nouvelle : votre commande Judit création vient d'être expédiée !
+${suivi}
+Récapitulatif :
+${(c.commande_lignes || []).map((l) => `- ${l.nom_produit} × ${l.quantite}`).join("\n")}
+
+Une fois votre colis reçu, vous pouvez donner votre avis sur vos pièces ici :
+${lienAvis(c)}
+
+Merci pour votre confiance,
+Judit création`;
+  return `mailto:${encodeURIComponent(c.email_client)}?subject=${encodeURIComponent("Votre commande Judit création est en route")}&body=${encodeURIComponent(corps)}`;
+}
+
+async function chargerCommandes() {
+  if (!listeCommandesEl) return;
+  const { data, error } = await supabaseClient
+    .from("commandes")
+    .select("id, created_at, nom_client, email_client, adresse, total, statut, paye_le, transporteur, numero_suivi, expedie_le, avis_token, commande_lignes(nom_produit, quantite, prix_unitaire)")
+    .order("created_at", { ascending: false })
+    .limit(500);
+  if (error) {
+    console.error("Erreur de chargement des commandes :", error);
+    listeCommandesEl.innerHTML = `<p class="form-note" style="color:var(--danger);">Impossible de charger les commandes.</p>`;
+    return;
+  }
+  commandesAdmin = Array.isArray(data) ? data : [];
+  afficherCommandes();
+}
+
+function afficherCommandes() {
+  const filtre = document.getElementById("filtre-commandes")?.value || "a_traiter";
+  const statuts = FILTRES_COMMANDES[filtre];
+  const commandes = commandesAdmin.filter((c) => !statuts || statuts.includes(c.statut) || commandesGardeesVisibles.has(c.id));
+  const aTraiter = commandesAdmin.filter((c) => c.statut === "payee").length;
+  const resume = document.getElementById("commandes-resume");
+  if (resume) resume.textContent = aTraiter ? `${aTraiter} commande${aTraiter > 1 ? "s" : ""} à préparer` : "Aucune commande en attente de préparation";
+
+  if (commandes.length === 0) {
+    listeCommandesEl.innerHTML = `<p>Aucune commande à afficher.</p>`;
+    return;
+  }
+  listeCommandesEl.innerHTML = commandes.map((c) => {
+    const id = echapperHTML(c.id);
+    const suivable = ["payee", "preparee", "expediee"].includes(c.statut);
+    return `
+    <details class="admin-item" data-commande="${id}">
+      <summary>
+        <strong>${new Date(c.created_at).toLocaleString("fr-FR")}</strong> —
+        ${echapperHTML(c.nom_client)} — ${formaterPrix(c.total)} —
+        <span class="admin-statut admin-statut-${echapperHTML(c.statut)}">${echapperHTML(LIBELLES_STATUT[c.statut] || c.statut)}</span>
+      </summary>
+      <p><strong>E-mail :</strong> ${echapperHTML(c.email_client)}</p>
+      <p><strong>Adresse :</strong><br>${echapperHTML(c.adresse).replace(/\n/g, "<br>")}</p>
+      <ul>
+        ${(c.commande_lignes || []).map((l) =>
+          `<li>${echapperHTML(l.nom_produit)} × ${Number(l.quantite)} (${formaterPrix(l.prix_unitaire)} l'unité)</li>`
+        ).join("")}
+      </ul>
+      ${c.expedie_le ? `<p class="form-note">Expédiée le ${new Date(c.expedie_le).toLocaleDateString("fr-FR")}</p>` : ""}
+      ${suivable ? `
+      <div class="suivi-form">
+        <div class="field">
+          <label for="statut-${id}">Étape</label>
+          <select id="statut-${id}" data-champ="statut">
+            ${["payee", "preparee", "expediee"].map((st) =>
+              `<option value="${st}" ${c.statut === st ? "selected" : ""}>${LIBELLES_STATUT[st]}</option>`).join("")}
+          </select>
+        </div>
+        <div class="field">
+          <label for="transporteur-${id}">Transporteur</label>
+          <input id="transporteur-${id}" data-champ="transporteur" maxlength="60" list="transporteurs" value="${echapperHTML(c.transporteur || "")}" placeholder="Ex : Colissimo">
+        </div>
+        <div class="field">
+          <label for="suivi-${id}">Numéro de suivi</label>
+          <input id="suivi-${id}" data-champ="numero_suivi" maxlength="100" value="${echapperHTML(c.numero_suivi || "")}" placeholder="Ex : 6A12345678901">
+        </div>
+      </div>
+      <div class="admin-actions" style="flex-wrap:wrap; margin-top:12px;">
+        <button type="button" class="btn btn-primary btn-sm" data-enregistrer-suivi="${id}">Enregistrer</button>
+        ${c.statut === "expediee" ? `<a class="btn btn-outline btn-sm" href="${echapperHTML(mailtoExpedition(c))}">Prévenir la cliente par e-mail</a>` : ""}
+        <button type="button" class="btn btn-outline btn-sm" data-copier-avis="${id}">Copier le lien d'avis</button>
+      </div>
+      <p class="form-note" data-message-suivi style="display:none;"></p>` : ""}
+      <p class="form-note">Référence : ${id}</p>
+    </details>`;
+  }).join("");
+
+  listeCommandesEl.querySelectorAll("[data-enregistrer-suivi]").forEach((btn) => {
+    btn.addEventListener("click", () => enregistrerSuivi(btn.dataset.enregistrerSuivi, btn));
+  });
+  listeCommandesEl.querySelectorAll("[data-copier-avis]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const c = commandesAdmin.find((x) => x.id === btn.dataset.copierAvis);
+      if (!c) return;
+      try {
+        await navigator.clipboard.writeText(lienAvis(c));
+        btn.textContent = "Lien copié ✓";
+      } catch (e) {
+        prompt("Lien d'avis à envoyer à la cliente :", lienAvis(c));
+      }
+    });
+  });
+}
+
+async function enregistrerSuivi(id, bouton) {
+  const bloc = listeCommandesEl.querySelector(`[data-commande="${CSS.escape(id)}"]`);
+  const message = bloc.querySelector("[data-message-suivi]");
+  const valeurs = {
+    statut: bloc.querySelector('[data-champ="statut"]').value,
+    transporteur: bloc.querySelector('[data-champ="transporteur"]').value.trim() || null,
+    numero_suivi: bloc.querySelector('[data-champ="numero_suivi"]').value.trim() || null,
+  };
+  bouton.disabled = true;
+  const { error } = await supabaseClient.from("commandes").update(valeurs).eq("id", id);
+  bouton.disabled = false;
+  if (error) {
+    console.error("Suivi non enregistré :", error);
+    message.textContent = "L'enregistrement a échoué, merci de réessayer.";
+    message.style.color = "var(--danger)";
+    message.style.display = "block";
+    return;
+  }
+  commandesGardeesVisibles.add(id);
+  await chargerCommandes();
+  const nouveau = listeCommandesEl.querySelector(`[data-commande="${CSS.escape(id)}"]`);
+  if (nouveau) {
+    nouveau.open = true;
+    const msg = nouveau.querySelector("[data-message-suivi]");
+    if (msg) {
+      msg.textContent = valeurs.statut === "expediee"
+        ? "Enregistré. Cliquez sur « Prévenir la cliente par e-mail » pour lui envoyer le suivi et le lien d'avis."
+        : "Enregistré.";
+      msg.style.color = "var(--success)";
+      msg.style.display = "block";
+    }
+  }
+}
+
+document.getElementById("filtre-commandes")?.addEventListener("change", () => {
+  commandesGardeesVisibles.clear();
+  afficherCommandes();
+});
+
+/* ---------- Avis clients : modération ---------- */
+async function chargerAvisAdmin() {
+  if (!listeAvisEl) return;
+  const { data, error } = await supabaseClient
+    .from("avis")
+    .select("id, produit_slug, nom, note, commentaire, statut, created_at")
+    .order("statut", { ascending: true })
+    .order("created_at", { ascending: false })
+    .limit(200);
+  if (error) {
+    console.error("Erreur de chargement des avis :", error);
+    listeAvisEl.innerHTML = `<p class="form-note" style="color:var(--danger);">Impossible de charger les avis.</p>`;
+    return;
+  }
+  if (!Array.isArray(data) || data.length === 0) {
+    listeAvisEl.innerHTML = `<p>Aucun avis pour le moment. Les clientes reçoivent le lien d'avis dans l'e-mail d'expédition.</p>`;
+    return;
+  }
+  const nomProduit = (slug) => produitsAdmin.find((p) => p.slug === slug)?.nom || slug;
+  listeAvisEl.innerHTML = data.map((a) => `
+    <div class="admin-item">
+      <div><span class="etoiles" aria-label="${Number(a.note)} sur 5">${"★".repeat(a.note)}${"☆".repeat(5 - a.note)}</span>
+        — <strong>${echapperHTML(a.nom)}</strong> sur ${echapperHTML(nomProduit(a.produit_slug))}
+        — <span class="admin-statut ${a.statut === "publie" ? "admin-statut-payee" : ""}">${a.statut === "publie" ? "Publié" : "À valider"}</span></div>
+      ${a.commentaire ? `<p style="white-space:pre-wrap;">${echapperHTML(a.commentaire)}</p>` : ""}
+      <div class="admin-actions" style="margin-top:8px;">
+        ${a.statut === "publie"
+          ? `<button type="button" class="btn btn-outline btn-sm" data-avis-statut="en_attente" data-avis="${echapperHTML(a.id)}">Retirer du site</button>`
+          : `<button type="button" class="btn btn-primary btn-sm" data-avis-statut="publie" data-avis="${echapperHTML(a.id)}">Publier</button>`}
+        <button type="button" class="btn btn-supprimer btn-sm" data-avis-supprimer="${echapperHTML(a.id)}">Supprimer</button>
+      </div>
+    </div>`).join("");
+
+  listeAvisEl.querySelectorAll("[data-avis-statut]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      btn.disabled = true;
+      const { error } = await supabaseClient.from("avis").update({ statut: btn.dataset.avisStatut }).eq("id", btn.dataset.avis);
+      if (error) alert("La modification a échoué, merci de réessayer.");
+      chargerAvisAdmin();
+    });
+  });
+  listeAvisEl.querySelectorAll("[data-avis-supprimer]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      if (!confirm("Supprimer définitivement cet avis ?")) return;
+      const { error } = await supabaseClient.from("avis").delete().eq("id", btn.dataset.avisSupprimer);
+      if (error) alert("La suppression a échoué, merci de réessayer.");
+      chargerAvisAdmin();
+    });
+  });
+}
+
+/* ---------- Statistiques de visite ---------- */
+const LIBELLES_PAGES = {
+  index: "Accueil", boutique: "Boutique", produit: "Fiches produits", panier: "Panier",
+  contact: "Contact", cgv: "CGV", "mentions-legales": "Mentions légales", avis: "Avis", 404: "Page introuvable",
+};
+
+function barres(lignes, libelle) {
+  const max = Math.max(1, ...lignes.map((l) => l.n));
+  return `<ul class="stats-barres">${lignes.map((l) => `
+    <li><span class="stats-libelle">${echapperHTML(libelle(l))}</span>
+      <span class="stats-barre"><span style="width:${(l.n / max) * 100}%"></span></span>
+      <span class="stats-valeur">${l.n}</span></li>`).join("")}</ul>`;
+}
+
+async function chargerStats() {
+  if (!statsEl) return;
+  const jours = parseInt(document.getElementById("stats-periode")?.value || "30", 10);
+  const { data, error } = await supabaseClient.rpc("stats_visites", { p_jours: jours });
+  if (error || !data) {
+    console.error("Statistiques indisponibles :", error);
+    statsEl.innerHTML = `<p class="form-note" style="color:var(--danger);">Statistiques indisponibles.</p>`;
+    return;
+  }
+  if (!data.total) {
+    statsEl.innerHTML = `<p>Aucune visite enregistrée sur cette période.</p>`;
+    return;
+  }
+  // Une ligne par jour, y compris les jours sans visite
+  const parJour = new Map(data.par_jour.map((d) => [d.jour, d.n]));
+  const jourList = [];
+  for (let i = jours - 1; i >= 0; i--) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    const cle = d.toLocaleDateString("sv-SE"); // AAAA-MM-JJ
+    jourList.push({ jour: cle, n: parJour.get(cle) || 0 });
+  }
+  const maxJour = Math.max(1, ...jourList.map((d) => d.n));
+  const nomProduit = (slug) => produitsAdmin.find((p) => p.slug === slug)?.nom || slug;
+
+  statsEl.innerHTML = `
+    <p class="stats-total"><strong>${data.total}</strong> pages vues sur ${jours} jours
+      (${(data.total / jours).toFixed(1).replace(".", ",")} par jour en moyenne)</p>
+    <div class="stats-jours" role="img" aria-label="Pages vues par jour">
+      ${jourList.map((d) => `<span title="${new Date(d.jour).toLocaleDateString("fr-FR")} : ${d.n}" style="height:${Math.max(2, (d.n / maxJour) * 100)}%"></span>`).join("")}
+    </div>
+    <div class="stats-grille">
+      <div><h3>Pages</h3>${barres(data.pages, (l) => LIBELLES_PAGES[l.page] || l.page)}</div>
+      <div><h3>Pièces les plus vues</h3>${data.produits.length ? barres(data.produits, (l) => nomProduit(l.produit)) : "<p class='form-note'>Aucune</p>"}</div>
+      <div><h3>Provenance</h3>${data.sources.length ? barres(data.sources, (l) => l.source) : "<p class='form-note'>Accès direct uniquement</p>"}</div>
+    </div>`;
+}
+
+document.getElementById("stats-periode")?.addEventListener("change", chargerStats);
+
+/* ---------- Exports CSV (sauvegarde) ---------- */
+function versCSV(lignes, colonnes) {
+  const cellule = (v) => {
+    let t = v === null || v === undefined ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
+    const premier = t.charCodeAt(0);
+    if ("=+-@".includes(t.charAt(0)) || premier === 9 || premier === 13) t = "'" + t; // empêche l'exécution de formules dans Excel
+    return `"${t.replace(/"/g, '""')}"`;
+  };
+  return String.fromCharCode(0xfeff) + [colonnes.join(";"), ...lignes.map((l) => colonnes.map((c) => cellule(l[c])).join(";"))].join("\r\n");
+}
+
+function telecharger(nom, contenu) {
+  const url = URL.createObjectURL(new Blob([contenu], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = nom;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function exporter(type, bouton) {
+  const date = new Date().toISOString().slice(0, 10);
+  bouton.disabled = true;
+  try {
+    if (type === "commandes") {
+      const { data, error } = await supabaseClient
+        .from("commandes")
+        .select("id, created_at, statut, paye_le, nom_client, email_client, adresse, sous_total, livraison, total, transporteur, numero_suivi, expedie_le, commande_lignes(nom_produit, quantite, prix_unitaire)")
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      const lignes = data.map((c) => ({
+        ...c,
+        articles: (c.commande_lignes || []).map((l) => `${l.nom_produit} x${l.quantite} (${l.prix_unitaire} €)`).join(" | "),
+      }));
+      telecharger(`commandes-${date}.csv`, versCSV(lignes, ["id", "created_at", "statut", "paye_le", "nom_client", "email_client", "adresse", "articles", "sous_total", "livraison", "total", "transporteur", "numero_suivi", "expedie_le"]));
+    } else if (type === "produits") {
+      const { data, error } = await supabaseClient.from("produits").select("*").order("nom");
+      if (error) throw error;
+      telecharger(`produits-${date}.csv`, versCSV(data, ["slug", "nom", "categorie", "prix", "stock", "tag", "favori", "description", "details", "image_url", "created_at"]));
+    } else if (type === "messages") {
+      const { data, error } = await supabaseClient.from("messages_contact").select("*").order("created_at", { ascending: false });
+      if (error) throw error;
+      telecharger(`messages-${date}.csv`, versCSV(data, ["created_at", "nom", "email", "sujet", "message"]));
+    } else if (type === "avis") {
+      const { data, error } = await supabaseClient.from("avis").select("*").order("created_at", { ascending: false });
+      if (error) throw error;
+      telecharger(`avis-${date}.csv`, versCSV(data, ["created_at", "produit_slug", "nom", "note", "commentaire", "statut"]));
+    }
+  } catch (e) {
+    console.error("Export impossible :", e);
+    alert("L'export a échoué, merci de réessayer.");
+  } finally {
+    bouton.disabled = false;
+  }
+}
+
+document.querySelectorAll("[data-export]").forEach((btn) => {
+  btn.addEventListener("click", () => exporter(btn.dataset.export, btn));
+});
+
+/* ---------- Messages de contact (lecture seule) ---------- */
+const LIBELLES_SUJET = {
+  question: "Question sur un produit",
+  "sur-mesure": "Commande sur-mesure",
+  commande: "Suivi de commande",
+  autre: "Autre",
+};
+
+async function chargerMessages() {
+  if (!listeMessagesEl) return;
+  const { data, error } = await supabaseClient
+    .from("messages_contact")
+    .select("id, created_at, nom, email, sujet, message")
+    .order("created_at", { ascending: false })
+    .limit(100);
+  if (error) {
+    console.error("Erreur de chargement des messages :", error);
+    listeMessagesEl.innerHTML = `<p class="form-note" style="color:#b3261e;">Impossible de charger les messages.</p>`;
+    return;
+  }
+  if (!data || data.length === 0) {
+    listeMessagesEl.innerHTML = `<p>Aucun message pour le moment.</p>`;
+    return;
+  }
+  listeMessagesEl.innerHTML = data.map((m) => `
+    <details class="admin-item">
+      <summary>
+        <strong>${new Date(m.created_at).toLocaleString("fr-FR")}</strong> —
+        ${echapperHTML(m.nom)} — ${echapperHTML(LIBELLES_SUJET[m.sujet] || m.sujet || "")}
+      </summary>
+      <p><strong>E-mail :</strong> ${echapperHTML(m.email)}</p>
+      <p style="white-space:pre-wrap;">${echapperHTML(m.message)}</p>
+    </details>
+  `).join("");
 }
