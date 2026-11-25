@@ -8,6 +8,7 @@
  *  - l'affichage de la grille boutique + ses filtres
  *  - l'affichage des produits "vedettes" sur la page d'accueil
  *  - le formulaire de contact, enregistré dans Supabase
+ *  - la mesure d'audience anonyme (sans cookie, sans adresse IP)
  */
 
 const PANIER_KEY = "atelier_panier";
@@ -84,15 +85,25 @@ function ecrirePanier(panier) {
   majCompteurPanier();
 }
 
+/** Quantité maximale autorisée pour un produit (stock et limite de 99). */
+function quantiteMax(id) {
+  const p = typeof trouverProduit === "function" ? trouverProduit(id) : null;
+  return Math.min(QUANTITE_MAX, p ? stockDisponible(p) : QUANTITE_MAX);
+}
+
+/** Ajoute au panier dans la limite du stock. Retourne la quantité réellement ajoutée. */
 function ajouterAuPanier(id, quantite = 1) {
   const panier = lirePanier();
   const ligne = panier.find((l) => l.id === id);
-  if (ligne) {
-    ligne.quantite = normaliserQuantite(ligne.quantite + normaliserQuantite(quantite));
-  } else {
-    panier.push({ id, quantite: normaliserQuantite(quantite) });
-  }
+  const max = quantiteMax(id);
+  const actuelle = ligne ? ligne.quantite : 0;
+  const nouvelle = Math.min(max, actuelle + normaliserQuantite(quantite));
+  const ajoutee = Math.max(0, nouvelle - actuelle);
+  if (ajoutee === 0) return 0;
+  if (ligne) ligne.quantite = nouvelle;
+  else panier.push({ id, quantite: nouvelle });
   ecrirePanier(panier);
+  return ajoutee;
 }
 
 function retirerDuPanier(id) {
@@ -103,7 +114,7 @@ function changerQuantite(id, quantite) {
   const panier = lirePanier();
   const ligne = panier.find((l) => l.id === id);
   if (!ligne) return;
-  ligne.quantite = normaliserQuantite(quantite);
+  ligne.quantite = Math.max(1, Math.min(normaliserQuantite(quantite), quantiteMax(id)));
   ecrirePanier(panier);
 }
 
@@ -129,23 +140,29 @@ function carteProduitHTML(p) {
   const slug = echapperHTML(p.slug);
   const image = urlImageSure(p.image_url);
   const imageHTML = image
-    ? `<img src="${echapperHTML(image)}" alt="${nom}" loading="lazy" style="width:100%; height:100%; object-fit:cover;">`
+    ? `<img src="${echapperHTML(image)}" alt="${nom}" loading="lazy" decoding="async" width="300" height="400" style="width:100%; height:100%; object-fit:cover;">`
     : `<div class="placeholder-photo"><span>${nom}</span></div>`;
+  const stock = stockDisponible(p);
+  const epuise = stock === 0;
+  const badge = epuise
+    ? `<span class="stock-badge epuise">Épuisé</span>`
+    : stock <= 3 ? `<span class="stock-badge">Plus que ${stock}</span>` : "";
 
   return `
-    <article class="product-card" data-categorie="${echapperHTML(p.categorie)}">
+    <article class="product-card${epuise ? " epuise" : ""}" data-categorie="${echapperHTML(p.categorie)}">
       <a href="produit.html?id=${encodeURIComponent(p.slug)}">
         <div class="product-photo" style="overflow:hidden;">
           ${imageHTML}
           ${p.tag ? `<span class="product-tag">${echapperHTML(p.tag)}</span>` : ""}
+          ${badge}
         </div>
         <h3 class="product-name">${nom}</h3>
       </a>
       <div class="product-cat">${echapperHTML(libelleCategorie(p.categorie))}</div>
       <div class="product-price">${formaterPrix(p.prix)}</div>
-      <button type="button" class="btn btn-outline product-add" data-add-to-cart="${slug}">
-        Ajouter au panier
-      </button>
+      ${epuise
+        ? `<button type="button" class="btn btn-outline product-add" disabled>Épuisé</button>`
+        : `<button type="button" class="btn btn-outline product-add" data-add-to-cart="${slug}" aria-label="Ajouter ${nom} au panier">Ajouter au panier</button>`}
     </article>
   `;
 }
@@ -164,14 +181,49 @@ function initBoutique() {
   let catInitiale = params.get("categorie") || "tout";
   if (catInitiale !== "tout" && !CATEGORIES[catInitiale]) catInitiale = "tout";
 
+  const champRecherche = document.getElementById("recherche");
+  const champTri = document.getElementById("tri");
+  const compteur = document.getElementById("shop-count");
+  let catActuelle = catInitiale;
+  if (champRecherche && params.get("q")) champRecherche.value = params.get("q").slice(0, 80);
+
+  const normaliser = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+
+  function trier(liste, mode) {
+    const copie = [...liste];
+    if (mode === "prix-asc") copie.sort((a, b) => a.prix - b.prix);
+    else if (mode === "prix-desc") copie.sort((a, b) => b.prix - a.prix);
+    else if (mode === "nouveautes") copie.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    else copie.sort((a, b) => String(a.nom).localeCompare(String(b.nom), "fr"));
+    // Les pièces épuisées passent en fin de liste
+    return copie.sort((a, b) => (stockDisponible(a) === 0) - (stockDisponible(b) === 0));
+  }
+
   function appliquerFiltre(cat) {
-    const liste = cat === "tout" ? PRODUITS : PRODUITS.filter((p) => p.categorie === cat);
+    catActuelle = cat;
+    const mots = normaliser(champRecherche ? champRecherche.value : "").split(/\s+/).filter(Boolean);
+    let liste = cat === "tout" ? PRODUITS : PRODUITS.filter((p) => p.categorie === cat);
+    if (mots.length) {
+      liste = liste.filter((p) => {
+        const texte = normaliser([p.nom, p.description, p.tag, libelleCategorie(p.categorie)].join(" "));
+        return mots.every((m) => texte.includes(m));
+      });
+    }
+    liste = trier(liste, champTri ? champTri.value : "nom");
+
     if (liste.length === 0) {
-      grid.innerHTML = `<p>${PRODUITS_ERREUR ? "La boutique est momentanément indisponible, merci de réessayer plus tard." : "Aucun produit dans cette catégorie pour le moment."}</p>`;
+      grid.innerHTML = `<p>${PRODUITS_ERREUR
+        ? "La boutique est momentanément indisponible, merci de réessayer plus tard."
+        : mots.length ? "Aucune pièce ne correspond à votre recherche." : "Aucun produit dans cette catégorie pour le moment."}</p>`;
     } else {
       afficherProduits(grid, liste);
     }
-    filtres.forEach((btn) => btn.classList.toggle("active", btn.dataset.filter === cat));
+    if (compteur) compteur.textContent = `${liste.length} pièce${liste.length > 1 ? "s" : ""}`;
+    filtres.forEach((btn) => {
+      const actif = btn.dataset.filter === cat;
+      btn.classList.toggle("active", actif);
+      btn.setAttribute("aria-pressed", actif ? "true" : "false");
+    });
   }
 
   filtres.forEach((btn) => {
@@ -181,6 +233,12 @@ function initBoutique() {
       history.replaceState(null, "", url);
     });
   });
+  let minuteur;
+  champRecherche?.addEventListener("input", () => {
+    clearTimeout(minuteur);
+    minuteur = setTimeout(() => appliquerFiltre(catActuelle), 150);
+  });
+  champTri?.addEventListener("change", () => appliquerFiltre(catActuelle));
 
   appliquerFiltre(catInitiale);
 }
@@ -203,10 +261,10 @@ function initAjoutPanierGlobal() {
     if (!id || btn.disabled) return;
     const qtyInput = document.getElementById("qty-input");
     const quantite = qtyInput && btn.id === "add-to-cart-detail" ? normaliserQuantite(qtyInput.value) : 1;
-    ajouterAuPanier(id, quantite);
+    const ajoutee = ajouterAuPanier(id, quantite);
 
     const libelleOriginal = btn.textContent;
-    btn.textContent = "Ajouté ✓";
+    btn.textContent = ajoutee > 0 ? "Ajouté ✓" : "Stock maximum atteint";
     btn.disabled = true;
     setTimeout(() => {
       btn.textContent = libelleOriginal;
@@ -266,6 +324,61 @@ function initContact() {
   });
 }
 
+/* ---------- Visuels et compteur alimentés par le catalogue ---------- */
+function initVisuelsCatalogue() {
+  // Ex. <div data-visuel-produit="couronnes"> : photo du favori de la catégorie
+  document.querySelectorAll("[data-visuel-produit]").forEach((el) => {
+    const cat = el.dataset.visuelProduit;
+    const avecPhoto = PRODUITS.filter((p) => (!cat || p.categorie === cat) && urlImageSure(p.image_url));
+    const p = avecPhoto.find((x) => x.favori) || avecPhoto[0];
+    if (!p) return;
+    el.textContent = "";
+    el.style.position = "relative";
+    const img = document.createElement("img");
+    img.src = urlImageSure(p.image_url);
+    img.alt = p.nom;
+    img.loading = "lazy";
+    img.style.cssText = "position:absolute; inset:0; width:100%; height:100%; object-fit:cover;";
+    el.appendChild(img);
+  });
+  const nb = document.getElementById("nb-pieces");
+  if (nb && PRODUITS.length) nb.textContent = `${PRODUITS.length} créations`;
+}
+
+/* ---------- Mesure d'audience anonyme ----------
+ * Aucun cookie, aucune adresse IP, aucun identifiant : on enregistre seulement la page vue,
+ * le produit consulté et le site d'origine (ex. "instagram.com").
+ * Respecte "Do Not Track" ; désactivée sur l'admin et pour les navigateurs marqués par l'admin.
+ */
+const PAGES_SUIVIES = ["index", "boutique", "produit", "panier", "contact", "cgv", "mentions-legales", "avis", "404"];
+
+function enregistrerVisite() {
+  try {
+    if (navigator.doNotTrack === "1" || window.doNotTrack === "1") return;
+    if (localStorage.getItem("judit_sans_stats") === "1") return;
+  } catch (e) {}
+  const fichier = (location.pathname.split("/").pop() || "index.html").replace(/\.html$/, "");
+  const page = document.body.dataset.page || fichier || "index";
+  if (!PAGES_SUIVIES.includes(page)) return;
+
+  let produit = null;
+  if (page === "produit") {
+    const id = new URLSearchParams(location.search).get("id");
+    if (id && /^[a-z0-9-]{1,120}$/.test(id)) produit = id;
+  }
+  let source = null;
+  try {
+    if (document.referrer) {
+      const h = new URL(document.referrer).hostname.toLowerCase().replace(/^www\./, "");
+      if (h && h !== location.hostname && /^[a-z0-9.-]{1,100}$/.test(h)) source = h;
+    }
+  } catch (e) {}
+
+  supabaseClient.from("visites").insert({ page, produit, source }).then(({ error }) => {
+    if (error) console.warn("Statistiques indisponibles :", error.message);
+  });
+}
+
 /* ---------- Initialisation ---------- */
 // Ce qui ne dépend pas du catalogue produit démarre dès que le DOM est prêt.
 document.addEventListener("DOMContentLoaded", () => {
@@ -273,10 +386,12 @@ document.addEventListener("DOMContentLoaded", () => {
   majCompteurPanier();
   initAjoutPanierGlobal();
   initContact();
+  enregistrerVisite();
 });
 
 // Ce qui affiche des produits attend que Supabase ait répondu.
 quandPret(() => {
   initBoutique();
   initVedettes();
+  initVisuelsCatalogue();
 });

@@ -15,7 +15,7 @@ const SUPABASE_URL = "https://ylqfehmmqsvmidycttfj.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_mdux7uhIZ9ae88oIJOFkGA_2aci9S1G";
 const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-const COLONNES_PRODUITS = "id, nom, slug, categorie, prix, description, image_url, details, tag, favori";
+const COLONNES_PRODUITS = "id, nom, slug, categorie, prix, description, image_url, details, tag, favori, stock, created_at";
 
 let PRODUITS = [];
 let PRODUITS_ERREUR = false;
@@ -46,6 +46,12 @@ async function chargerProduits() {
  */
 function trouverProduit(slug) {
   return PRODUITS.find((p) => p.slug === slug);
+}
+
+/** Quantité encore disponible (stock vide = pas de limite, pièces réalisées à la demande). */
+function stockDisponible(p) {
+  if (!p || p.stock === null || p.stock === undefined) return Infinity;
+  return Math.max(0, Number(p.stock) || 0);
 }
 
 /**
