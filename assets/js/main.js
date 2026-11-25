@@ -187,7 +187,7 @@ function initBoutique() {
   let catActuelle = catInitiale;
   if (champRecherche && params.get("q")) champRecherche.value = params.get("q").slice(0, 80);
 
-  const normaliser = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  const normaliser = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "");
 
   function trier(liste, mode) {
     const copie = [...liste];
