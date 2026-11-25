@@ -7,34 +7,38 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Contact — Judit création</title>
 <meta name="description" content="Contactez Judit création pour une question, une commande sur-mesure ou un suivi de commande.">
+<meta property="og:site_name" content="Judit création">
+<meta property="og:locale" content="fr_FR">
+<meta property="og:title" content="Contact — Judit création">
+<meta property="og:description" content="Contactez Judit création pour une question, une commande sur-mesure ou un suivi de commande.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;1,9..144,500&family=Jost:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/css/style.css">
 </head>
-<body>
+<body data-page="contact">
+<a class="skip-link" href="#contenu">Aller au contenu</a>
 
 <header class="site-header">
-  <nav class="nav">
+  <nav class="nav" aria-label="Navigation principale">
     <a href="index.html" class="logo">Judit création</a>
-    <button class="nav-toggle" aria-label="Ouvrir le menu">
+    <button class="nav-toggle" aria-label="Ouvrir le menu" aria-controls="menu-principal">
       <span></span><span></span><span></span>
     </button>
-    <ul class="nav-links">
+    <ul class="nav-links" id="menu-principal">
       <li><a href="index.html">Accueil</a></li>
       <li><a href="boutique.html">Boutique</a></li>
-      <li><a href="contact.html" class="active">Contact</a></li>
+      <li><a href="contact.html" class="active" aria-current="page">Contact</a></li>
     </ul>
     <div class="nav-actions">
       <a href="panier.html" class="cart-link">
-        Panier <span class="cart-count">0</span>
+        Panier <span class="cart-count" aria-label="articles dans le panier">0</span>
       </a>
     </div>
   </nav>
 </header>
 
-<main>
-
+<main id="contenu">
   <section class="page-hero">
     <div class="container">
       <span class="breadcrumb">Accueil / Contact</span>
@@ -72,18 +76,18 @@
             <textarea id="message" name="message" required maxlength="5000" placeholder="Votre message"></textarea>
           </div>
           <button type="submit" class="btn btn-gold">Envoyer le message</button>
-          <p class="form-note" id="contact-erreur" role="alert" style="display:none; color:#b3261e;"></p>
+          <p class="form-note" id="contact-erreur" role="alert" style="display:none; color:var(--danger);"></p>
           <p class="form-success" id="contact-success" role="status">Merci, votre message a bien été envoyé. Je vous réponds sous 48h.</p>
         </form>
       </div>
 
       <div class="split-visual">
-        <div class="placeholder-photo"><span>L'atelier</span></div>
+        <!-- Photo de la couronne favorite (remplie par main.js) -->
+        <div class="placeholder-photo" data-visuel-produit="couronnes"><span>L'atelier Judit création</span></div>
       </div>
 
     </div>
   </section>
-
 </main>
 
 <footer class="site-footer">
@@ -107,13 +111,6 @@
           <li><a href="contact.html">Contact</a></li>
           <li><a href="mentions-legales.html">Mentions légales</a></li>
           <li><a href="cgv.html">CGV</a></li>
-        </ul>
-      </div>
-      <div>
-        <h4>Suivez l'atelier</h4>
-        <ul>
-          <li><a href="#">Instagram</a></li>
-          <li><a href="#">Pinterest</a></li>
         </ul>
       </div>
     </div>

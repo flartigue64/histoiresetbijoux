@@ -5,36 +5,40 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://ylqfehmmqsvmidycttfj.supabase.co; connect-src 'self' https://ylqfehmmqsvmidycttfj.supabase.co wss://ylqfehmmqsvmidycttfj.supabase.co https://api.emailjs.com; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<title>Judit création — Bijoux et couronnes de fleurs faits main</title>
-<meta name="description" content="Bijoux fins et couronnes de fleurs séchées, composés à la main en petite série. Découvrez la collection Judit création.">
+<title>Judit création — Bijoux et couronnes de fleurs faits main à Pau</title>
+<meta name="description" content="Bijoux fins et couronnes de fleurs séchées, composés à la main en petite série à Pau. Découvrez la collection Judit création.">
+<meta property="og:site_name" content="Judit création">
+<meta property="og:locale" content="fr_FR">
+<meta property="og:title" content="Judit création — Bijoux et couronnes de fleurs faits main à Pau">
+<meta property="og:description" content="Bijoux fins et couronnes de fleurs séchées, composés à la main en petite série à Pau. Découvrez la collection Judit création.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;1,9..144,500&family=Jost:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/css/style.css">
 </head>
-<body>
+<body data-page="index">
+<a class="skip-link" href="#contenu">Aller au contenu</a>
 
 <header class="site-header">
-  <nav class="nav">
+  <nav class="nav" aria-label="Navigation principale">
     <a href="index.html" class="logo">Judit création</a>
-    <button class="nav-toggle" aria-label="Ouvrir le menu">
+    <button class="nav-toggle" aria-label="Ouvrir le menu" aria-controls="menu-principal">
       <span></span><span></span><span></span>
     </button>
-    <ul class="nav-links">
-      <li><a href="index.html" class="active">Accueil</a></li>
+    <ul class="nav-links" id="menu-principal">
+      <li><a href="index.html" class="active" aria-current="page">Accueil</a></li>
       <li><a href="boutique.html">Boutique</a></li>
       <li><a href="contact.html">Contact</a></li>
     </ul>
     <div class="nav-actions">
       <a href="panier.html" class="cart-link">
-        Panier <span class="cart-count">0</span>
+        Panier <span class="cart-count" aria-label="articles dans le panier">0</span>
       </a>
     </div>
   </nav>
 </header>
 
-<main>
-
+<main id="contenu">
   <!-- HERO -->
   <section class="hero">
     <div class="container hero-grid">
@@ -48,10 +52,10 @@
       </div>
       <div class="hero-visual">
         <!-- Montage diagonal : bijou favori + couronne favorite (rempli par accueil.js) -->
-        <div class="placeholder-photo" id="visuel-hero"><span>Couronne Éclat Doré</span></div>
+        <div class="placeholder-photo" id="visuel-hero"><span>Bijoux et couronnes Judit création</span></div>
         <div class="hero-badge">
-          <strong>+ de 8 pièces</strong>
-          <small>composées à la main depuis 2026</small>
+          <strong id="nb-pieces">Pièces uniques</strong>
+          <small>composées à la main à Pau</small>
         </div>
       </div>
     </div>
@@ -126,27 +130,6 @@
       </div>
     </div>
   </section>
-
-  <!-- NEWSLETTER
-  <section class="section-tight">
-    <div class="container">
-      <div class="split">
-        <div>
-          <h2>Restez informée des nouvelles collections</h2>
-          <p>Une note par mois, pas plus : nouveautés, séries limitées et coulisses de l'atelier.</p>
-          <form class="newsletter-form newsletter">
-            <input type="email" required placeholder="Votre adresse e-mail">
-            <button type="submit" class="btn btn-gold">S'inscrire</button>
-          </form>
-          <p class="form-note newsletter-message" style="display:none;"></p>
-        </div>
-        <div class="split-visual">
-          <div class="placeholder-photo"><span>Atelier</span></div>
-        </div>
-      </div>
-    </div>
-  </section> -->
-
 </main>
 
 <footer class="site-footer">
@@ -169,13 +152,7 @@
         <ul>
           <li><a href="contact.html">Contact</a></li>
           <li><a href="mentions-legales.html">Mentions légales</a></li>
-        </ul>
-      </div>
-      <div>
-        <h4>Suivez l'atelier</h4>
-        <ul>
-          <li><a href="#">Instagram</a></li>
-          <li><a href="#">Pinterest</a></li>
+          <li><a href="cgv.html">CGV</a></li>
         </ul>
       </div>
     </div>

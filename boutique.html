@@ -5,36 +5,40 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://ylqfehmmqsvmidycttfj.supabase.co; connect-src 'self' https://ylqfehmmqsvmidycttfj.supabase.co wss://ylqfehmmqsvmidycttfj.supabase.co https://api.emailjs.com; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<title>Boutique — Judit création</title>
-<meta name="description" content="Toute la collection de bijoux et couronnes de fleurs de l'Atelier Judit création.">
+<title>Boutique — Bijoux et couronnes de fleurs | Judit création</title>
+<meta name="description" content="Toute la collection de bijoux et couronnes de fleurs faits main de l'atelier Judit création, à Pau.">
+<meta property="og:site_name" content="Judit création">
+<meta property="og:locale" content="fr_FR">
+<meta property="og:title" content="Boutique — Bijoux et couronnes de fleurs | Judit création">
+<meta property="og:description" content="Toute la collection de bijoux et couronnes de fleurs faits main de l'atelier Judit création, à Pau.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;1,9..144,500&family=Jost:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/css/style.css">
 </head>
-<body>
+<body data-page="boutique">
+<a class="skip-link" href="#contenu">Aller au contenu</a>
 
 <header class="site-header">
-  <nav class="nav">
+  <nav class="nav" aria-label="Navigation principale">
     <a href="index.html" class="logo">Judit création</a>
-    <button class="nav-toggle" aria-label="Ouvrir le menu">
+    <button class="nav-toggle" aria-label="Ouvrir le menu" aria-controls="menu-principal">
       <span></span><span></span><span></span>
     </button>
-    <ul class="nav-links">
+    <ul class="nav-links" id="menu-principal">
       <li><a href="index.html">Accueil</a></li>
-      <li><a href="boutique.html" class="active">Boutique</a></li>
+      <li><a href="boutique.html" class="active" aria-current="page">Boutique</a></li>
       <li><a href="contact.html">Contact</a></li>
     </ul>
     <div class="nav-actions">
       <a href="panier.html" class="cart-link">
-        Panier <span class="cart-count">0</span>
+        Panier <span class="cart-count" aria-label="articles dans le panier">0</span>
       </a>
     </div>
   </nav>
 </header>
 
-<main>
-
+<main id="contenu">
   <section class="page-hero">
     <div class="container">
       <span class="breadcrumb">Accueil / Boutique</span>
@@ -45,15 +49,30 @@
 
   <section class="section">
     <div class="container">
-      <div class="filters">
-        <button class="filter-btn" data-filter="tout">Tout</button>
-        <button class="filter-btn" data-filter="bijoux">Bijoux</button>
-        <button class="filter-btn" data-filter="couronnes">Couronnes de fleurs</button>
+      <div class="filters" role="group" aria-label="Catégories">
+        <button type="button" class="filter-btn" data-filter="tout">Tout</button>
+        <button type="button" class="filter-btn" data-filter="bijoux">Bijoux</button>
+        <button type="button" class="filter-btn" data-filter="couronnes">Couronnes de fleurs</button>
       </div>
+      <div class="shop-tools">
+        <div class="field">
+          <label for="recherche">Rechercher</label>
+          <input type="search" id="recherche" maxlength="80" placeholder="Ex : collier, lavande, mariage…" autocomplete="off">
+        </div>
+        <div class="field field-tri">
+          <label for="tri">Trier par</label>
+          <select id="tri">
+            <option value="nom">Nom</option>
+            <option value="nouveautes">Nouveautés</option>
+            <option value="prix-asc">Prix croissant</option>
+            <option value="prix-desc">Prix décroissant</option>
+          </select>
+        </div>
+      </div>
+      <p class="shop-count" id="shop-count" aria-live="polite"></p>
       <div class="product-grid" id="product-grid"></div>
     </div>
   </section>
-
 </main>
 
 <footer class="site-footer">
@@ -76,13 +95,7 @@
         <ul>
           <li><a href="contact.html">Contact</a></li>
           <li><a href="mentions-legales.html">Mentions légales</a></li>
-        </ul>
-      </div>
-      <div>
-        <h4>Suivez l'atelier</h4>
-        <ul>
-          <li><a href="#">Instagram</a></li>
-          <li><a href="#">Pinterest</a></li>
+          <li><a href="cgv.html">CGV</a></li>
         </ul>
       </div>
     </div>
