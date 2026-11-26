@@ -177,7 +177,7 @@ function textesEmail(destinataire, params) {
   return destinataire === "client"
     ? {
       destinataire,
-      titre: `Votre commande Judit création ${ref} est confirmée`,
+      titre: `Votre commande Histoire et bijoux ${ref} est confirmée`,
       intro: `Bonjour ${params.nom}, merci pour votre commande ! Votre paiement a bien été reçu. Je prépare vos pièces avec soin et je vous préviens dès l'expédition.`,
     }
     : {

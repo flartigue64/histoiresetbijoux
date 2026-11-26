@@ -10,7 +10,7 @@
  */
 
 function afficherProduitIntrouvable() {
-  document.title = "Produit introuvable — Judit création";
+  document.title = "Produit introuvable — Histoire et bijoux";
   definirMeta("name", "robots", "noindex");
   document.getElementById("fil-ariane-nom").textContent = "Produit introuvable";
   document.getElementById("produit-nom").textContent = "Produit introuvable";
@@ -54,10 +54,10 @@ function appliquerReferencement(produit, avis) {
   const image = photos[0] || "";
   const description = resumer(
     produit.description ||
-      `${produit.nom} — ${libelleCategorie(produit.categorie).toLowerCase()} fait main à Pau par Judit création.`
+      `${produit.nom} — ${libelleCategorie(produit.categorie).toLowerCase()} fait main à Pau par Histoire et bijoux.`
   );
 
-  document.title = `${produit.nom} — ${libelleCategorie(produit.categorie)} faits main | Judit création`;
+  document.title = `${produit.nom} — ${libelleCategorie(produit.categorie)} faits main | Histoire et bijoux`;
   definirMeta("name", "description", description);
   definirMeta("property", "og:type", "product");
   definirMeta("property", "og:title", produit.nom);
@@ -80,7 +80,7 @@ function appliquerReferencement(produit, avis) {
     description,
     sku: produit.slug,
     category: libelleCategorie(produit.categorie),
-    brand: { "@type": "Brand", name: "Judit création" },
+    brand: { "@type": "Brand", name: "Histoire et bijoux" },
     offers: {
       "@type": "Offer",
       url: urlPage,
