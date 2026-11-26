@@ -155,7 +155,25 @@ function afficherEtat(idVisible) {
   });
 }
 
-/* ---------- E-mails (EmailJS) ---------- */
+/* ---------- E-mails (EmailJS) ----------
+ * Le modèle EmailJS doit avoir « To Email » = {{to_email}} (sinon tout part à l'atelier),
+ * « Subject » = {{titre}} et commencer par {{intro}} : un seul modèle sert aux deux e-mails.
+ */
+function textesEmail(destinataire, params) {
+  const ref = String(params.commande_id || "").slice(0, 8).toUpperCase();
+  return destinataire === "client"
+    ? {
+      destinataire,
+      titre: `Votre commande Judit création ${ref} est confirmée`,
+      intro: `Bonjour ${params.nom}, merci pour votre commande ! Votre paiement a bien été reçu. Je prépare vos pièces avec soin et je vous préviens dès l'expédition.`,
+    }
+    : {
+      destinataire,
+      titre: `Nouvelle commande ${ref} de ${params.nom}`,
+      intro: `Nouvelle commande payée par ${params.nom}.`,
+    };
+}
+
 async function envoyerEmails(params) {
   if (!window.emailjs) {
     console.error("EmailJS n'est pas chargé.");
@@ -165,11 +183,15 @@ async function envoyerEmails(params) {
   const resultats = await Promise.allSettled([
     emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ATELIER, {
       ...params,
+      ...textesEmail("atelier", params),
       to_email: EMAIL_ATELIER,
+      reply_to: params.email_client,
     }),
     emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_CLIENT, {
       ...params,
+      ...textesEmail("client", params),
       to_email: params.email_client,
+      reply_to: EMAIL_ATELIER,
     }),
   ]);
   resultats.forEach((r) => {

@@ -60,6 +60,22 @@ export async function enregistrerPaiement(supabase: SupabaseClient, session: Str
   return commandeId;
 }
 
+/** Textes qui changent selon le destinataire : un seul modèle EmailJS suffit ({{titre}}, {{intro}}) */
+function textesEmail(destinataire: "atelier" | "client", id: string, nom: string) {
+  const ref = id.slice(0, 8).toUpperCase();
+  return destinataire === "client"
+    ? {
+      destinataire,
+      titre: `Votre commande Judit création ${ref} est confirmée`,
+      intro: `Bonjour ${nom}, merci pour votre commande ! Votre paiement a bien été reçu. Je prépare vos pièces avec soin et je vous préviens dès l'expédition.`,
+    }
+    : {
+      destinataire,
+      titre: `Nouvelle commande ${ref} de ${nom}`,
+      intro: `Nouvelle commande payée par ${nom}.`,
+    };
+}
+
 const euros = (n: unknown) => Number(n).toFixed(2).replace(".", ",") + " €";
 
 async function envoyerEmailJS(params: Record<string, string>) {
@@ -125,8 +141,8 @@ export async function envoyerEmailsCommande(supabase: SupabaseClient, commandeId
     const emailAtelier = Deno.env.get("EMAIL_ATELIER") ?? "lartiguefabien123@gmail.com";
 
     const resultats = await Promise.allSettled([
-      envoyerEmailJS({ ...params, template_id: templateAtelier, to_email: emailAtelier }),
-      envoyerEmailJS({ ...params, template_id: templateClient, to_email: c.email_client }),
+      envoyerEmailJS({ ...params, ...textesEmail("atelier", c.id, c.nom_client), template_id: templateAtelier, to_email: emailAtelier, reply_to: c.email_client }),
+      envoyerEmailJS({ ...params, ...textesEmail("client", c.id, c.nom_client), template_id: templateClient, to_email: c.email_client, reply_to: emailAtelier }),
     ]);
     resultats.forEach((r) => r.status === "rejected" && console.error("E-mail non envoyé :", r.reason));
     if (resultats.every((r) => r.status === "rejected")) throw new Error("Aucun e-mail envoyé");

@@ -215,6 +215,9 @@ Deno.serve(async (req) => {
             }]
             : []),
         ],
+        // Sécurité 3-D Secure : la banque demande toujours une validation
+        // (notification dans l'appli bancaire ou code SMS) avant de débiter la carte
+        payment_method_options: { card: { request_three_d_secure: "challenge" } },
         // Codes promo créés dans le tableau de bord Stripe (Catalogue de produits > Coupons)
         allow_promotion_codes: true,
         // Facture PDF générée par Stripe et jointe au reçu envoyé à la cliente
