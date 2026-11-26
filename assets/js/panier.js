@@ -17,6 +17,17 @@
 const FRAIS_LIVRAISON = 4.9; // Colissimo suivi
 const LIVRAISON_OFFERTE_DES = 60; // livraison offerte dès 60 € d'articles
 
+// Code promo vérifié par le serveur : { code, pourcentage, montant, minimum } ou null.
+// La remise affichée est une estimation : c'est Stripe qui calcule le montant final.
+let codePromo = null;
+
+function calculerRemise(sousTotal) {
+  if (!codePromo || sousTotal <= 0) return 0;
+  if (codePromo.minimum && sousTotal < codePromo.minimum) return 0;
+  if (codePromo.pourcentage) return Math.round(sousTotal * codePromo.pourcentage) / 100;
+  return Math.min(Number(codePromo.montant) || 0, sousTotal);
+}
+
 /* ---------- Configuration EmailJS (clés publiques : OK côté navigateur) ----------
  * Pensez à restreindre l'usage de ces clés dans le tableau de bord EmailJS :
  * Account > Security > "Allowed origins" = adresse du site uniquement.
@@ -73,7 +84,8 @@ function calculerTotaux(panier) {
     return p ? total + p.prix * l.quantite : total;
   }, 0);
   const livraison = sousTotal > 0 && sousTotal < LIVRAISON_OFFERTE_DES ? FRAIS_LIVRAISON : 0;
-  return { sousTotal, livraison, total: sousTotal + livraison };
+  const remise = calculerRemise(sousTotal);
+  return { sousTotal, livraison, remise, total: Math.max(0, sousTotal - remise) + livraison };
 }
 
 function rendrePanier() {
@@ -135,9 +147,10 @@ function rendrePanier() {
   const corps = document.getElementById("cart-body");
   corps.innerHTML = panier.map(rendreLignePanier).join("");
 
-  const { sousTotal, livraison, total } = calculerTotaux(panier.filter((l) => quantiteMax(l.id) > 0));
+  const { sousTotal, livraison, remise, total } = calculerTotaux(panier.filter((l) => quantiteMax(l.id) > 0));
   document.getElementById("cart-subtotal").textContent = formaterPrix(sousTotal);
   document.getElementById("cart-shipping").textContent = formaterPrix(livraison);
+  afficherRemise(sousTotal, remise);
   const infoLivraison = document.getElementById("livraison-info");
   if (infoLivraison) {
     infoLivraison.textContent = livraison > 0
@@ -200,6 +213,68 @@ async function envoyerEmails(params) {
   return resultats.some((r) => r.status === "fulfilled");
 }
 
+/* ---------- Code promo ---------- */
+function libelleCode(c) {
+  return c.pourcentage ? `-${String(c.pourcentage).replace(".", ",")} %` : `-${formaterPrix(c.montant)}`;
+}
+
+function afficherRemise(sousTotal, remise) {
+  const ligne = document.getElementById("ligne-remise");
+  const info = document.getElementById("code-promo-message");
+  if (!ligne) return;
+  if (codePromo && remise > 0) {
+    ligne.style.display = "";
+    document.getElementById("cart-remise-libelle").textContent = `Code ${codePromo.code}`;
+    document.getElementById("cart-remise").textContent = `- ${formaterPrix(remise)}`;
+  } else {
+    ligne.style.display = "none";
+  }
+  if (codePromo && info) {
+    if (codePromo.minimum && sousTotal < codePromo.minimum) {
+      info.style.color = "#7e5f33";
+      info.textContent = `Le code ${codePromo.code} est valable dès ${formaterPrix(codePromo.minimum)} d'articles.`;
+    } else {
+      info.style.color = "#2e6b3f";
+      info.textContent = `Code ${codePromo.code} appliqué (${libelleCode(codePromo)}).`;
+    }
+  }
+}
+
+async function appliquerCodePromo() {
+  const champ = document.getElementById("code-promo");
+  const info = document.getElementById("code-promo-message");
+  const bouton = document.getElementById("btn-code-promo");
+  const code = champ.value.trim().toUpperCase();
+  if (!code) return;
+  bouton.disabled = true;
+  info.style.color = "";
+  info.textContent = "Vérification du code…";
+  const { data, error } = await supabaseClient.functions.invoke("creer-paiement", {
+    body: { action: "verifier_code", code },
+  });
+  bouton.disabled = false;
+  if (error || !data || !data.valide) {
+    codePromo = null;
+    document.getElementById("btn-retirer-code").style.display = "none";
+    rendrePanier();
+    info.style.color = "#b3261e";
+    info.textContent = (data && data.erreur) || "Vérification du code impossible, merci de réessayer.";
+    return;
+  }
+  codePromo = { code: data.code, pourcentage: data.pourcentage, montant: data.montant, minimum: data.minimum };
+  champ.value = data.code;
+  document.getElementById("btn-retirer-code").style.display = "";
+  rendrePanier();
+}
+
+function retirerCodePromo() {
+  codePromo = null;
+  document.getElementById("code-promo").value = "";
+  document.getElementById("code-promo-message").textContent = "";
+  document.getElementById("btn-retirer-code").style.display = "none";
+  rendrePanier();
+}
+
 /* ---------- Étape 1 : demande de paiement Stripe (la commande est créée côté serveur) ---------- */
 async function passerCommande() {
   const erreurEl = document.getElementById("commande-erreur");
@@ -248,6 +323,8 @@ async function passerCommande() {
       email,
       adresse,
       cgv: true,
+      // Le code n'est envoyé que si le minimum d'achat est atteint (sinon champ sur la page Stripe)
+      code_promo: codePromo && calculerTotaux(panier).remise > 0 ? codePromo.code : "",
       articles: panier.map((l) => ({ slug: l.id, quantite: l.quantite })),
     },
   });
@@ -356,6 +433,14 @@ quandPret(() => {
   });
 
   document.getElementById("btn-commander")?.addEventListener("click", passerCommande);
+  document.getElementById("btn-code-promo")?.addEventListener("click", appliquerCodePromo);
+  document.getElementById("btn-retirer-code")?.addEventListener("click", retirerCodePromo);
+  document.getElementById("code-promo")?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      appliquerCodePromo();
+    }
+  });
 
   document.addEventListener("click", (e) => {
     const btnRetirer = e.target.closest("[data-remove]");
