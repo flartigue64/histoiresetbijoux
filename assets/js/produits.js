@@ -15,7 +15,7 @@ const SUPABASE_URL = "https://ylqfehmmqsvmidycttfj.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_mdux7uhIZ9ae88oIJOFkGA_2aci9S1G";
 const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-const COLONNES_PRODUITS = "id, nom, slug, categorie, prix, description, image_url, details, tag, favori, stock, created_at";
+const COLONNES_PRODUITS = "id, nom, slug, categorie, prix, description, image_url, images, details, tag, favori, stock, created_at";
 
 let PRODUITS = [];
 let PRODUITS_ERREUR = false;

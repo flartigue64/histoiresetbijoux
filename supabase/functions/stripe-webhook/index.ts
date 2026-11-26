@@ -1,17 +1,20 @@
 /**
  * stripe-webhook
  * Stripe appelle cette fonction lui-même quand un paiement aboutit ou expire.
- * C'est la source la plus fiable : la commande est marquée "payée" même si la cliente
- * ferme son navigateur avant de revenir sur le site.
+ * C'est la source la plus fiable : la commande est marquée « payée » (avec la livraison
+ * choisie et la remise éventuelle) et, si l'envoi serveur est configuré, les e-mails de
+ * confirmation partent même si la cliente ferme son navigateur juste après avoir payé.
  *
  * À déployer SANS vérification JWT (c'est Stripe qui appelle, pas le site) :
  *   supabase functions deploy stripe-webhook --no-verify-jwt
  * L'authenticité de l'appel est vérifiée avec la signature Stripe.
  *
  * Secrets requis : STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET
+ * Secret facultatif : EMAILJS_PRIVATE_KEY (active l'envoi des e-mails par le serveur)
  */
 import Stripe from "npm:stripe@17";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { enregistrerPaiement, envoyerEmailsCommande, lireSession } from "../_shared/paiement.ts";
 
 const stripe = new Stripe(Deno.env.get("STRIPE_SECRET_KEY")!);
 const cryptoProvider = Stripe.createSubtleCryptoProvider();
@@ -26,13 +29,7 @@ Deno.serve(async (req) => {
   const corps = await req.text();
   let event: Stripe.Event;
   try {
-    event = await stripe.webhooks.constructEventAsync(
-      corps,
-      signature,
-      secret,
-      undefined,
-      cryptoProvider,
-    );
+    event = await stripe.webhooks.constructEventAsync(corps, signature, secret, undefined, cryptoProvider);
   } catch (e) {
     console.error("Signature invalide :", e);
     return new Response("Signature invalide", { status: 400 });
@@ -48,20 +45,11 @@ Deno.serve(async (req) => {
     switch (event.type) {
       case "checkout.session.completed":
       case "checkout.session.async_payment_succeeded": {
-        const session = event.data.object as Stripe.Checkout.Session;
-        const commandeId = session.client_reference_id;
-        if (commandeId && session.payment_status === "paid") {
-          await supabase
-            .from("commandes")
-            .update({
-              statut: "payee",
-              paye_le: new Date().toISOString(),
-              stripe_payment_intent: typeof session.payment_intent === "string" ? session.payment_intent : null,
-            })
-            .eq("id", commandeId)
-            .eq("stripe_session_id", session.id)
-            .in("statut", ["en_attente", "expiree", "annulee"]); // ne jamais faire revenir une commande préparée/expédiée à "payée"
-        }
+        const resume = event.data.object as Stripe.Checkout.Session;
+        if (resume.payment_status !== "paid") break;
+        const session = await lireSession(stripe, resume.id);
+        const commandeId = await enregistrerPaiement(supabase, session);
+        if (commandeId) await envoyerEmailsCommande(supabase, commandeId);
         break;
       }
       case "checkout.session.expired": {

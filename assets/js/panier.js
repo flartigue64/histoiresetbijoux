@@ -13,7 +13,9 @@
  *      pour l'envoi des e-mails (EmailJS), puis on vide le panier.
  */
 
-const FRAIS_LIVRAISON = 4.9; // affichage uniquement : le montant réel est calculé côté serveur
+// Affichage uniquement : le montant réel est calculé côté serveur (fonction creer-paiement)
+const FRAIS_LIVRAISON = 4.9; // Colissimo suivi
+const LIVRAISON_OFFERTE_DES = 60; // livraison offerte dès 60 € d'articles
 
 /* ---------- Configuration EmailJS (clés publiques : OK côté navigateur) ----------
  * Pensez à restreindre l'usage de ces clés dans le tableau de bord EmailJS :
@@ -70,7 +72,7 @@ function calculerTotaux(panier) {
     const p = trouverProduit(l.id);
     return p ? total + p.prix * l.quantite : total;
   }, 0);
-  const livraison = sousTotal > 0 ? FRAIS_LIVRAISON : 0;
+  const livraison = sousTotal > 0 && sousTotal < LIVRAISON_OFFERTE_DES ? FRAIS_LIVRAISON : 0;
   return { sousTotal, livraison, total: sousTotal + livraison };
 }
 
@@ -136,6 +138,12 @@ function rendrePanier() {
   const { sousTotal, livraison, total } = calculerTotaux(panier.filter((l) => quantiteMax(l.id) > 0));
   document.getElementById("cart-subtotal").textContent = formaterPrix(sousTotal);
   document.getElementById("cart-shipping").textContent = formaterPrix(livraison);
+  const infoLivraison = document.getElementById("livraison-info");
+  if (infoLivraison) {
+    infoLivraison.textContent = livraison > 0
+      ? `Plus que ${formaterPrix(LIVRAISON_OFFERTE_DES - sousTotal)} d'achat pour la livraison offerte.`
+      : "Livraison offerte !";
+  }
   document.getElementById("cart-total").textContent = formaterPrix(total);
 }
 
@@ -147,7 +155,25 @@ function afficherEtat(idVisible) {
   });
 }
 
-/* ---------- E-mails (EmailJS) ---------- */
+/* ---------- E-mails (EmailJS) ----------
+ * Le modèle EmailJS doit avoir « To Email » = {{to_email}} (sinon tout part à l'atelier),
+ * « Subject » = {{titre}} et commencer par {{intro}} : un seul modèle sert aux deux e-mails.
+ */
+function textesEmail(destinataire, params) {
+  const ref = String(params.commande_id || "").slice(0, 8).toUpperCase();
+  return destinataire === "client"
+    ? {
+      destinataire,
+      titre: `Votre commande Judit création ${ref} est confirmée`,
+      intro: `Bonjour ${params.nom}, merci pour votre commande ! Votre paiement a bien été reçu. Je prépare vos pièces avec soin et je vous préviens dès l'expédition.`,
+    }
+    : {
+      destinataire,
+      titre: `Nouvelle commande ${ref} de ${params.nom}`,
+      intro: `Nouvelle commande payée par ${params.nom}.`,
+    };
+}
+
 async function envoyerEmails(params) {
   if (!window.emailjs) {
     console.error("EmailJS n'est pas chargé.");
@@ -157,11 +183,15 @@ async function envoyerEmails(params) {
   const resultats = await Promise.allSettled([
     emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ATELIER, {
       ...params,
+      ...textesEmail("atelier", params),
       to_email: EMAIL_ATELIER,
+      reply_to: params.email_client,
     }),
     emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_CLIENT, {
       ...params,
+      ...textesEmail("client", params),
       to_email: params.email_client,
+      reply_to: EMAIL_ATELIER,
     }),
   ]);
   resultats.forEach((r) => {
@@ -285,7 +315,8 @@ async function terminerApresPaiement(sessionId) {
       adresse: c.adresse,
       articles: articles,
       sous_total: formaterPrix(Number(c.sous_total)),
-      livraison: formaterPrix(Number(c.livraison)),
+      livraison: formaterPrix(Number(c.livraison)) + (c.mode_livraison ? ` (${c.mode_livraison})` : ""),
+      remise: Number(c.remise) > 0 ? `- ${formaterPrix(Number(c.remise))}` : "",
       total: formaterPrix(Number(c.total)),
       prefixe_test: "",
     });

@@ -12,6 +12,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;1,9..144,500&family=Jost:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/css/style.css">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
 <style>
   .legal { max-width: 820px; margin: 0 auto; line-height: 1.7; }
   .legal h2 { margin-top: 2.2em; margin-bottom: 0.5em; }
@@ -35,6 +37,7 @@
     <ul class="nav-links" id="menu-principal">
       <li><a href="index.html">Accueil</a></li>
       <li><a href="boutique.html">Boutique</a></li>
+      <li><a href="atelier.html">L'atelier</a></li>
       <li><a href="contact.html">Contact</a></li>
     </ul>
     <div class="nav-actions">
@@ -58,7 +61,7 @@
     <div class="container">
       <div class="legal">
 
-        <p class="maj">Dernière mise à jour : 22 octobre 2026</p>
+        <p class="maj">Dernière mise à jour : 26 novembre 2026</p>
 
         <h2>1. Objet et champ d'application</h2>
         <p>
@@ -107,6 +110,11 @@
         <p>
           Le Vendeur se réserve le droit de modifier ses prix à tout moment ; le prix applicable est celui affiché au moment
           de la validation de la commande.
+        </p>
+        <p>
+          Des codes de réduction peuvent être proposés ponctuellement. Ils se saisissent sur la page de paiement, dans la
+          limite d'un code par commande, selon les conditions et la durée de validité indiquées lors de leur diffusion.
+          Ils s'appliquent au prix des articles et non aux frais de livraison.
         </p>
 
         <h2>4. Commande</h2>
@@ -168,11 +176,13 @@
 
         <h2>6. Paiement</h2>
         <p>
-          Le paiement s'effectue selon les modalités proposées au moment de la commande :
-          <span class="a-completer">[à compléter : virement bancaire, chèque, PayPal, carte bancaire via un prestataire sécurisé, paiement à la remise en main propre à Pau, etc.]</span>.
+          Le paiement s'effectue en ligne, au moment de la commande, par carte bancaire via la plateforme de paiement
+          sécurisée Stripe (d'autres moyens, comme Apple Pay ou Google Pay, peuvent être proposés sur la page de paiement).
         </p>
         <p>
-          <span class="a-completer">[Indiquez le moment du paiement : par exemple « Le paiement est exigible à la commande » ou « La commande est préparée dès réception du paiement ». Précisez aussi un délai de paiement, par exemple 7 jours, au-delà duquel la commande est annulée.]</span>
+          Le paiement est exigible à la commande : la commande n'est enregistrée et préparée qu'après confirmation du
+          paiement. Une commande dont le paiement n'est pas finalisé dans les 30 minutes est automatiquement annulée.
+          Une facture est jointe au reçu envoyé par e-mail.
         </p>
         <p>
           Le Vendeur ne conserve aucune donnée bancaire complète du Client. En cas de paiement en ligne, les données sont
@@ -185,15 +195,14 @@
         <h2>7. Livraison</h2>
         <h3>Zones et modes de livraison</h3>
         <p>
-          Les produits sont expédiés en <span class="a-completer">[France métropolitaine uniquement / France et Union européenne]</span>
-          par <span class="a-completer">[Colissimo, Mondial Relay, Lettre suivie, etc.]</span>. Une remise en main propre
-          peut être convenue à Pau sur demande.
+          Les produits sont expédiés en France métropolitaine par Colissimo suivi. Le Client peut aussi choisir, sur la page
+          de paiement, une remise en main propre gratuite à Pau, sur rendez-vous convenu par e-mail.
         </p>
         <h3>Frais de livraison</h3>
         <p>
-          Les frais de livraison dépendent du poids, du mode de livraison choisi et de la destination. Ils sont indiqués
-          avant la validation de la commande.
-          <span class="a-completer">[Indiquez votre grille ou un seuil de gratuité, par exemple « offerts dès 60 € d'achat ».]</span>
+          Les frais de livraison sont de 4,90 € TTC par commande en Colissimo suivi, et offerts dès 60 € d'achat
+          (montant des articles avant réduction). La remise en main propre à Pau est gratuite. Les frais sont indiqués
+          avant la validation du paiement.
         </p>
         <h3>Délais</h3>
         <p>

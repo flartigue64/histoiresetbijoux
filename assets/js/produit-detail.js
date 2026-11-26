@@ -22,6 +22,14 @@ function afficherProduitIntrouvable() {
   document.getElementById("avis-section")?.remove();
 }
 
+/** Photo principale puis photos supplémentaires (https uniquement, sans doublon). */
+function photosProduit(produit) {
+  const toutes = [produit.image_url, ...(Array.isArray(produit.images) ? produit.images : [])]
+    .map(urlImageSure)
+    .filter(Boolean);
+  return [...new Set(toutes)];
+}
+
 /* ---------- Référencement ---------- */
 function definirMeta(attribut, nom, contenu) {
   let el = document.head.querySelector(`meta[${attribut}="${nom}"]`);
@@ -39,8 +47,11 @@ function resumer(texte, max = 155) {
 }
 
 function appliquerReferencement(produit, avis) {
-  const urlPage = new URL(`produit.html?id=${encodeURIComponent(produit.slug)}`, location.href).href;
-  const image = urlImageSure(produit.image_url);
+  const urlPage = document.body.dataset.slug
+    ? location.href.split(/[?#]/)[0] // page fixe produit-<slug>.html générée à la publication
+    : new URL(`produit.html?id=${encodeURIComponent(produit.slug)}`, location.href).href;
+  const photos = photosProduit(produit);
+  const image = photos[0] || "";
   const description = resumer(
     produit.description ||
       `${produit.nom} — ${libelleCategorie(produit.categorie).toLowerCase()} fait main à Pau par Judit création.`
@@ -79,7 +90,7 @@ function appliquerReferencement(produit, avis) {
       itemCondition: "https://schema.org/NewCondition",
     },
   };
-  if (image) donnees.image = [image];
+  if (photos.length) donnees.image = photos;
   if (avis.length) {
     donnees.aggregateRating = {
       "@type": "AggregateRating",
@@ -155,10 +166,77 @@ function afficherAvis(avis) {
   }
 }
 
+/* ---------- Galerie photos et zoom ---------- */
+function afficherGalerie(produit) {
+  const conteneur = document.getElementById("produit-photo");
+  const photos = photosProduit(produit);
+  conteneur.textContent = "";
+  if (!photos.length) {
+    const span = document.createElement("span");
+    span.textContent = produit.nom;
+    conteneur.appendChild(span);
+    return;
+  }
+
+  const principale = document.createElement("img");
+  principale.src = photos[0];
+  principale.alt = produit.nom;
+  principale.decoding = "async";
+  principale.className = "photo-principale";
+  principale.tabIndex = 0;
+  principale.setAttribute("role", "button");
+  principale.setAttribute("aria-label", `Agrandir la photo de ${produit.nom}`);
+  conteneur.appendChild(principale);
+
+  // Zoom : la photo en grand (clic ou Échap pour fermer)
+  const dialogue = document.createElement("dialog");
+  dialogue.className = "zoom-dialog";
+  dialogue.setAttribute("aria-label", `Photo de ${produit.nom}`);
+  const grande = document.createElement("img");
+  grande.alt = produit.nom;
+  dialogue.appendChild(grande);
+  document.body.appendChild(dialogue);
+  dialogue.addEventListener("click", () => dialogue.close());
+  const ouvrir = () => {
+    grande.src = principale.src;
+    if (typeof dialogue.showModal === "function") dialogue.showModal();
+  };
+  principale.addEventListener("click", ouvrir);
+  principale.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      ouvrir();
+    }
+  });
+
+  if (photos.length < 2) return;
+  const miniatures = document.createElement("div");
+  miniatures.className = "miniatures";
+  miniatures.setAttribute("role", "group");
+  miniatures.setAttribute("aria-label", "Autres photos");
+  photos.forEach((url, i) => {
+    const bouton = document.createElement("button");
+    bouton.type = "button";
+    bouton.setAttribute("aria-label", `Photo ${i + 1} sur ${photos.length}`);
+    bouton.setAttribute("aria-pressed", i === 0 ? "true" : "false");
+    const img = document.createElement("img");
+    img.src = url;
+    img.alt = "";
+    img.loading = "lazy";
+    bouton.appendChild(img);
+    bouton.addEventListener("click", () => {
+      principale.src = url;
+      miniatures.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", b === bouton ? "true" : "false"));
+    });
+    miniatures.appendChild(bouton);
+  });
+  conteneur.after(miniatures);
+}
+
 /* ---------- Page ---------- */
 quandPret(async () => {
   const params = new URLSearchParams(window.location.search);
-  const id = params.get("id");
+  const id = params.get("id") || document.body.dataset.slug;
   const produit = id ? trouverProduit(id) : undefined;
 
   if (!produit) {
@@ -168,21 +246,7 @@ quandPret(async () => {
 
   appliquerReferencement(produit, []); // tout de suite, complété avec la note moyenne après chargement des avis
   document.getElementById("fil-ariane-nom").textContent = produit.nom;
-  const photoContainer = document.getElementById("produit-photo");
-  const image = urlImageSure(produit.image_url);
-  photoContainer.textContent = "";
-  if (image) {
-    const img = document.createElement("img");
-    img.src = image;
-    img.alt = produit.nom;
-    img.decoding = "async";
-    img.style.cssText = "width:100%; height:100%; object-fit:cover; border-radius:8px;";
-    photoContainer.appendChild(img);
-  } else {
-    const span = document.createElement("span");
-    span.textContent = produit.nom;
-    photoContainer.appendChild(span);
-  }
+  afficherGalerie(produit);
   document.getElementById("produit-categorie").textContent = libelleCategorie(produit.categorie);
   document.getElementById("produit-nom").textContent = produit.nom;
   document.getElementById("produit-prix").textContent = formaterPrix(produit.prix);
