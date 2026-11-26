@@ -90,6 +90,16 @@
             <textarea id="commande-adresse" required maxlength="1000" autocomplete="street-address" placeholder="Votre adresse complète"></textarea>
           </div>
 
+          <div class="field">
+            <label for="code-promo">Code promo (facultatif)</label>
+            <div style="display:flex; gap:8px;">
+              <input type="text" id="code-promo" maxlength="30" autocomplete="off" placeholder="Ex : BIENVENUE10" style="flex:1; min-width:0; text-transform:uppercase;">
+              <button type="button" class="btn btn-outline" id="btn-code-promo">Appliquer</button>
+            </div>
+            <button type="button" class="remove-link" id="btn-retirer-code" style="display:none;">Retirer le code</button>
+            <p class="form-note" id="code-promo-message" role="status" aria-live="polite" style="margin:6px 0 0;"></p>
+          </div>
+
           <div class="cart-summary-row">
             <span>Sous-total</span>
             <span id="cart-subtotal">0,00 €</span>
@@ -99,6 +109,10 @@
             <span id="cart-shipping">0,00 €</span>
           </div>
           <p class="form-note" id="livraison-info" style="margin:0 0 8px;"></p>
+          <div class="cart-summary-row" id="ligne-remise" style="display:none;">
+            <span id="cart-remise-libelle">Code promo</span>
+            <span id="cart-remise"></span>
+          </div>
           <div class="cart-summary-row cart-summary-total">
             <span>Total</span>
             <span id="cart-total">0,00 €</span>
@@ -111,7 +125,7 @@
 
           <button type="button" class="btn btn-gold" id="btn-commander" style="width:100%; justify-content:center; margin-top:20px;">Commander avec obligation de paiement</button>
           <p class="form-note" style="text-align:center;">Paiement sécurisé par Stripe : vos données bancaires ne transitent jamais par ce site.</p>
-          <p class="form-note" style="text-align:center;">Remise en main propre gratuite à Pau et code promo : à choisir sur la page de paiement.</p>
+          <p class="form-note" style="text-align:center;">Remise en main propre gratuite à Pau : à choisir sur la page de paiement.</p>
           <p class="form-note" id="commande-erreur" role="alert" style="display:none; color:#b3261e;"></p>
 
           <a href="boutique.html" class="btn btn-outline" style="width:100%; justify-content:center; margin-top:12px;">Continuer mes achats</a>

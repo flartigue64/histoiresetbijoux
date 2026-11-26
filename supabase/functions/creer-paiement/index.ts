@@ -1,6 +1,7 @@
 /**
  * creer-paiement
- * Reçoit { nom, email, adresse, cgv, articles: [{ slug, quantite }] } depuis panier.html.
+ * Reçoit { nom, email, adresse, cgv, articles: [{ slug, quantite }], code_promo? } depuis panier.html.
+ * Ou { action: "verifier_code", code } pour vérifier un code promo avant de commander.
  *
  * Tout est fait CÔTÉ SERVEUR (clé service_role) :
  *   - validation des coordonnées et des quantités ;
@@ -45,6 +46,21 @@ const json = (body: unknown, status = 200) =>
 const texte = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const CODE_RE = /^[A-Z0-9_-]{3,30}$/;
+
+/** Cherche un code promo utilisable. Renvoie le code Stripe, ou un message d'erreur. */
+async function trouverCodePromo(stripe: Stripe, code: string) {
+  if (!CODE_RE.test(code)) return { erreur: "Ce code promo n'existe pas." };
+  const liste = await stripe.promotionCodes.list({ code, active: true, limit: 1 });
+  const promo = liste.data[0];
+  const maintenant = Math.floor(Date.now() / 1000);
+  if (!promo || !promo.coupon.valid) return { erreur: "Ce code promo n'existe pas." };
+  if (promo.expires_at && promo.expires_at < maintenant) return { erreur: "Ce code promo a expiré." };
+  if (promo.max_redemptions && promo.times_redeemed >= promo.max_redemptions) {
+    return { erreur: "Ce code promo a déjà été utilisé le nombre de fois prévu." };
+  }
+  return { promo };
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -55,6 +71,26 @@ Deno.serve(async (req) => {
     corps = await req.json();
   } catch {
     return json({ erreur: "Requête invalide" }, 400);
+  }
+
+  // 0) Vérification d'un code promo depuis le panier (aucune commande créée)
+  if (corps.action === "verifier_code") {
+    try {
+      const stripe = new Stripe(Deno.env.get("STRIPE_SECRET_KEY")!);
+      const resultat = await trouverCodePromo(stripe, texte(corps.code).toUpperCase());
+      if (!resultat.promo) return json({ valide: false, erreur: resultat.erreur });
+      const p = resultat.promo;
+      return json({
+        valide: true,
+        code: p.code,
+        pourcentage: p.coupon.percent_off,
+        montant: p.coupon.amount_off !== null ? p.coupon.amount_off / 100 : null,
+        minimum: p.restrictions?.minimum_amount ? p.restrictions.minimum_amount / 100 : null,
+      });
+    } catch (e) {
+      console.error("verifier_code :", e);
+      return json({ valide: false, erreur: "Vérification du code impossible, merci de réessayer." }, 500);
+    }
   }
 
   // 1) Validation des coordonnées
@@ -158,6 +194,21 @@ Deno.serve(async (req) => {
 
     const fraisLivraison = sousTotalCentimes >= LIVRAISON_OFFERTE_DES_CENTIMES ? 0 : FRAIS_LIVRAISON_CENTIMES;
 
+    // Code promo saisi dans le panier (facultatif)
+    let promoId: string | null = null;
+    const codePromo = texte(corps.code_promo).toUpperCase();
+    if (codePromo) {
+      const resultat = await trouverCodePromo(stripe, codePromo);
+      if (!resultat.promo) return json({ erreur: resultat.erreur }, 400);
+      const minimum = resultat.promo.restrictions?.minimum_amount;
+      if (minimum && sousTotalCentimes < minimum) {
+        return json({
+          erreur: `Le code ${codePromo} est valable dès ${(minimum / 100).toFixed(2).replace(".", ",")} € d'articles.`,
+        }, 400);
+      }
+      promoId = resultat.promo.id;
+    }
+
     // 5) Enregistrement de la commande et de ses lignes
     // (livraison et total provisoires : mis à jour après paiement selon le choix fait sur Stripe)
     const { data: commande, error: errCommande } = await supabase
@@ -218,8 +269,8 @@ Deno.serve(async (req) => {
         // Sécurité 3-D Secure : la banque demande toujours une validation
         // (notification dans l'appli bancaire ou code SMS) avant de débiter la carte
         payment_method_options: { card: { request_three_d_secure: "challenge" } },
-        // Codes promo créés dans le tableau de bord Stripe (Catalogue de produits > Coupons)
-        allow_promotion_codes: true,
+        // Codes promo (créés depuis l'admin) : déjà appliqué dans le panier, sinon champ sur la page Stripe
+        ...(promoId ? { discounts: [{ promotion_code: promoId }] } : { allow_promotion_codes: true }),
         // Facture PDF générée par Stripe et jointe au reçu envoyé à la cliente
         invoice_creation: {
           enabled: true,
