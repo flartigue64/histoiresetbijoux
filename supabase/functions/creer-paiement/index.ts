@@ -274,7 +274,7 @@ Deno.serve(async (req) => {
         // Facture PDF générée par Stripe et jointe au reçu envoyé à la cliente
         invoice_creation: {
           enabled: true,
-          invoice_data: { description: `Commande Judit création ${commande.id.slice(0, 8).toUpperCase()}` },
+          invoice_data: { description: `Commande Histoire et bijoux ${commande.id.slice(0, 8).toUpperCase()}` },
         },
         expires_at: Math.floor(Date.now() / 1000) + 30 * 60,
         success_url: `${siteUrl}/panier.html?paiement=ok&session_id={CHECKOUT_SESSION_ID}`,

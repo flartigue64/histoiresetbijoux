@@ -1,4 +1,4 @@
-# Guide Stripe (mode test) — Judit création
+# Guide Stripe (mode test) — Histoire et bijoux
 
 ## Comment ça marche
 

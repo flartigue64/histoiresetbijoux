@@ -1,4 +1,4 @@
-# Judit création
+# Histoire et bijoux
 
 Boutique en ligne de bijoux et couronnes de fleurs faits main (Pau).
 Site statique publié avec GitLab Pages, données dans Supabase, paiement par Stripe Checkout.

@@ -1,4 +1,4 @@
-# Guide Git et GitLab pour Judit création
+# Guide Git et GitLab pour Histoire et bijoux
 
 Tout ce qui concerne Git : vérification, configuration, premier envoi, mises à jour et dépannage.
 

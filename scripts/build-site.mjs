@@ -88,7 +88,7 @@ async function genererPagesProduits(produits) {
   for (const p of produits) {
     const urlPage = `${BASE}/produit-${p.slug}.html`;
     const categorie = CATEGORIES[p.categorie] || "";
-    const description = resumer(p.description || `${p.nom} — ${categorie.toLowerCase()} fait main à Pau par Judit création.`);
+    const description = resumer(p.description || `${p.nom} — ${categorie.toLowerCase()} fait main à Pau par Histoire et bijoux.`);
     const photos = [httpsOuVide(p.image_url), ...(Array.isArray(p.images) ? p.images.map(httpsOuVide) : [])].filter(Boolean);
     const epuise = p.stock !== null && p.stock !== undefined && Number(p.stock) <= 0;
     const donnees = {
@@ -98,7 +98,7 @@ async function genererPagesProduits(produits) {
       description,
       sku: p.slug,
       category: categorie,
-      brand: { "@type": "Brand", name: "Judit création" },
+      brand: { "@type": "Brand", name: "Histoire et bijoux" },
       offers: {
         "@type": "Offer",
         url: urlPage,
@@ -110,7 +110,7 @@ async function genererPagesProduits(produits) {
     };
     if (photos.length) donnees.image = photos;
 
-    const titre = `${p.nom} — ${categorie} faits main | Judit création`;
+    const titre = `${p.nom} — ${categorie} faits main | Histoire et bijoux`;
     const tetes = [
       `<link rel="canonical" href="${echapperXML(urlPage)}">`,
       `<meta property="og:type" content="product">`,
