@@ -11,6 +11,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;1,9..144,500&family=Jost:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/css/style.css">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
 <style>
   /* Styles propres à la page d'admin, en complément de style.css */
   .admin-wrap { max-width: 720px; margin: 0 auto; }
@@ -54,6 +55,9 @@
   @media (max-width: 640px) { .suivi-form { grid-template-columns: 1fr; } .admin-card { padding: 22px; } }
   #image-preview-wrap { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
   #image-preview { max-width: 180px; max-height: 180px; object-fit: cover; border-radius: 8px; border: 1px solid rgba(0,0,0,.08); }
+  .images-supp { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; }
+  .images-supp figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .images-supp img { width: 96px; height: 96px; object-fit: cover; border-radius: 6px; border: 1px solid rgba(0,0,0,.08); }
 </style>
 </head>
 <body>
@@ -160,6 +164,13 @@
             </div>
 
             <div class="field">
+              <label for="produit-images-input">Photos supplémentaires (8 au maximum)</label>
+              <input type="file" id="produit-images-input" multiple accept="image/jpeg,image/png,image/webp,image/avif,image/gif">
+              <p class="form-note">Pièce portée, autres angles, détails... Elles s'affichent en miniatures sous la photo principale de la fiche, avec zoom. Allégées automatiquement comme la photo principale.</p>
+              <div class="images-supp" id="images-supp"></div>
+            </div>
+
+            <div class="field">
               <label for="produit-description-input">Description</label>
               <textarea id="produit-description-input" required maxlength="5000" placeholder="Description affichée sur la fiche produit"></textarea>
             </div>
@@ -246,6 +257,18 @@
         </div>
 
         <div class="admin-card">
+          <h2>Newsletter</h2>
+          <hr class="divider">
+          <p class="form-note" id="newsletter-admin" aria-live="polite">Chargement...</p>
+          <p class="form-note">Pour envoyer une lettre gratuitement : téléchargez la liste (bouton « Newsletter » dans Sauvegardes), importez-la dans Brevo (offre gratuite : 300 e-mails par jour) et envoyez la campagne depuis Brevo, qui ajoute le lien de désinscription obligatoire. Si une personne vous demande directement à être retirée, saisissez son adresse ci-dessous.</p>
+          <form id="newsletter-desinscrire" class="form-actions-row" style="flex-wrap:wrap;">
+            <label for="newsletter-desinscrire-email" class="sr-only">Adresse à retirer de la liste</label>
+            <input type="email" id="newsletter-desinscrire-email" required maxlength="320" placeholder="adresse@exemple.fr" style="flex:1; min-width:200px; padding:9px 10px;">
+            <button type="submit" class="btn btn-outline btn-sm">Retirer de la liste</button>
+          </form>
+        </div>
+
+        <div class="admin-card">
           <h2>Sauvegardes</h2>
           <hr class="divider">
           <p class="form-note">Téléchargez une copie de vos données (fichiers CSV, lisibles dans Excel). À faire régulièrement, par exemple une fois par mois. Les commandes abandonnées (non payées) sont supprimées automatiquement après 30 jours.</p>
@@ -254,6 +277,7 @@
             <button type="button" class="btn btn-outline btn-sm" data-export="produits">Produits</button>
             <button type="button" class="btn btn-outline btn-sm" data-export="messages">Messages</button>
             <button type="button" class="btn btn-outline btn-sm" data-export="avis">Avis</button>
+            <button type="button" class="btn btn-outline btn-sm" data-export="newsletter">Newsletter</button>
           </div>
         </div>
 

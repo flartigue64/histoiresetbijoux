@@ -601,6 +601,24 @@ p{ margin: 0 0 1em; max-width: 60ch; }
 .stat-row div span{ font-size:.85rem; color: var(--muted); }
 
 /* =========================================================
+   Galerie produit, zoom, newsletter, demande sur-mesure
+   ========================================================= */
+.photo-principale{ width:100%; height:100%; object-fit:cover; border-radius:8px; cursor:zoom-in; }
+.photo-principale:focus-visible{ outline:2px solid var(--gold-dark); outline-offset:3px; }
+.miniatures{ display:flex; flex-wrap:wrap; gap:10px; margin-top:12px; }
+.miniatures button{ width:72px; height:72px; padding:0; border:1px solid var(--line); background:var(--white); cursor:pointer; border-radius:6px; overflow:hidden; }
+.miniatures button[aria-pressed="true"]{ border-color: var(--pine); box-shadow: 0 0 0 2px var(--gold); }
+.miniatures img{ width:100%; height:100%; object-fit:cover; }
+.zoom-dialog{ border:none; padding:0; background:transparent; max-width:96vw; max-height:94vh; cursor:zoom-out; }
+.zoom-dialog::backdrop{ background: rgba(24,32,25,.86); }
+.zoom-dialog img{ max-width:96vw; max-height:94vh; width:auto; height:auto; object-fit:contain; }
+.newsletter-form{ display:flex; flex-wrap:wrap; gap:12px; justify-content:center; margin-top:20px; }
+.newsletter-form input[type="email"]{ flex:1 1 240px; max-width:360px; padding:12px 14px; border:1px solid var(--line); background:var(--white); font-family:var(--font-body); font-size:1rem; }
+.newsletter-consentement{ flex-basis:100%; display:flex; gap:10px; align-items:flex-start; justify-content:center; font-size:.85rem; color:var(--muted); text-align:left; max-width:560px; margin:0 auto; cursor:pointer; }
+.newsletter-consentement input{ margin-top:4px; }
+.sur-mesure-champs{ display:grid; gap:16px; padding:16px; border:1px dashed var(--line); }
+
+/* =========================================================
    Utilitaires
    ========================================================= */
 .text-center{ text-align:center; }

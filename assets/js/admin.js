@@ -68,6 +68,7 @@ async function afficherSelonSession(session) {
   chargerAvisAdmin();
   chargerMessages();
   chargerStats();
+  chargerNewsletter();
 }
 
 supabaseClient.auth.getSession().then(({ data }) => afficherSelonSession(data.session));
@@ -188,6 +189,57 @@ const btnSupprimerImage = document.getElementById("btn-supprimer-image");
 
 let imageUrlActuelle = null; // url déjà enregistrée en base (en édition)
 let imageSupprimee = false; // vrai si l'utilisateur a cliqué sur "Retirer la photo"
+
+/* ---------- Photos supplémentaires (galerie de la fiche produit) ---------- */
+const MAX_PHOTOS_SUPP = 8;
+const champImagesSupp = document.getElementById("produit-images-input");
+const imagesSuppEl = document.getElementById("images-supp");
+let imagesSupp = []; // { url } déjà en ligne, ou { fichier, apercu } à envoyer
+let imagesSuppInitiales = []; // urls enregistrées en base au début de la modification
+
+function afficherImagesSupp() {
+  if (!imagesSuppEl) return;
+  imagesSuppEl.textContent = "";
+  imagesSupp.forEach((item, i) => {
+    const fig = document.createElement("figure");
+    const img = document.createElement("img");
+    img.src = item.url || item.apercu;
+    img.alt = `Photo supplémentaire ${i + 1}`;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn btn-outline btn-sm";
+    btn.textContent = "Retirer";
+    btn.addEventListener("click", () => {
+      if (item.apercu) URL.revokeObjectURL(item.apercu);
+      imagesSupp.splice(i, 1);
+      afficherImagesSupp();
+    });
+    fig.append(img, btn);
+    imagesSuppEl.appendChild(fig);
+  });
+}
+
+champImagesSupp?.addEventListener("change", () => {
+  const erreurEl = document.getElementById("produit-form-erreur");
+  for (const fichier of champImagesSupp.files) {
+    if (imagesSupp.length >= MAX_PHOTOS_SUPP) {
+      erreurEl.textContent = `${MAX_PHOTOS_SUPP} photos supplémentaires au maximum.`;
+      erreurEl.style.display = "block";
+      break;
+    }
+    if (!TYPES_IMAGES[fichier.type] || fichier.size > 25 * 1024 * 1024) continue;
+    imagesSupp.push({ fichier, apercu: URL.createObjectURL(fichier) });
+  }
+  champImagesSupp.value = "";
+  afficherImagesSupp();
+});
+
+function chargerImagesSupp(urls) {
+  imagesSupp.forEach((it) => it.apercu && URL.revokeObjectURL(it.apercu));
+  imagesSuppInitiales = Array.isArray(urls) ? urls.filter((u) => urlImageSure(u)) : [];
+  imagesSupp = imagesSuppInitiales.map((url) => ({ url }));
+  afficherImagesSupp();
+}
 
 champImage.addEventListener("change", () => {
   const fichier = champImage.files[0];
@@ -392,6 +444,7 @@ function chargerProduitDansFormulaire(id) {
   document.getElementById("produit-stock-input").value = p.stock ?? "";
 
   afficherApercuImage(p.image_url);
+  chargerImagesSupp(p.images);
 
   viderDetails();
   Object.entries(p.details || {}).forEach(([cle, valeur]) => ajouterLigneDetail(cle, valeur));
@@ -409,6 +462,7 @@ function reinitialiserFormulaire() {
   champSlug.dataset.modifieManuellement = "";
   viderDetails();
   afficherApercuImage(null);
+  chargerImagesSupp([]);
   document.getElementById("produit-form-erreur").style.display = "none";
 }
 
@@ -487,6 +541,31 @@ produitForm.addEventListener("submit", async (e) => {
     return;
   }
 
+  // Photos supplémentaires : envoi des nouvelles, dans l'ordre affiché
+  const nouvellesSupp = [];
+  try {
+    const urls = [];
+    for (const item of imagesSupp) {
+      if (item.url) {
+        urls.push(item.url);
+      } else {
+        bouton.textContent = `Envoi des photos (${nouvellesSupp.length + 1})...`;
+        const url = await televerserImage(item.fichier);
+        nouvellesSupp.push(url);
+        urls.push(url);
+      }
+    }
+    donnees.images = urls;
+  } catch (erreurUpload) {
+    console.error("Erreur d'envoi d'une photo supplémentaire :", erreurUpload);
+    nouvellesSupp.forEach(supprimerImageStockage);
+    if (nouvelleImage) supprimerImageStockage(nouvelleImage);
+    bouton.disabled = false;
+    bouton.textContent = libelleOriginal;
+    afficherErreur("L'envoi d'une photo supplémentaire a échoué, merci de réessayer.");
+    return;
+  }
+
   bouton.textContent = "Enregistrement...";
 
   let error;
@@ -502,6 +581,7 @@ produitForm.addEventListener("submit", async (e) => {
   if (error) {
     console.error("Erreur d'enregistrement du produit :", error);
     if (nouvelleImage) supprimerImageStockage(nouvelleImage); // photo devenue inutile
+    nouvellesSupp.forEach(supprimerImageStockage);
     afficherErreur(
       error.code === "23505" || (error.message && error.message.includes("duplicate"))
         ? "Cet identifiant web (slug) est déjà utilisé par un autre produit."
@@ -513,6 +593,10 @@ produitForm.addEventListener("submit", async (e) => {
   // L'ancienne photo a été remplacée ou retirée : on la supprime du stockage
   if (idEnEdition && imageUrlActuelle && donnees.image_url !== imageUrlActuelle) {
     supprimerImageStockage(imageUrlActuelle);
+  }
+  // Photos supplémentaires retirées pendant la modification : supprimées du stockage
+  if (idEnEdition) {
+    imagesSuppInitiales.filter((u) => !donnees.images.includes(u)).forEach(supprimerImageStockage);
   }
 
   reinitialiserFormulaire();
@@ -531,6 +615,7 @@ async function supprimerProduit(id) {
     return;
   }
   if (p.image_url) supprimerImageStockage(p.image_url);
+  (p.images || []).forEach(supprimerImageStockage);
   if (idEnEdition === id) reinitialiserFormulaire();
   chargerListeAdmin();
 }
@@ -586,7 +671,7 @@ async function chargerCommandes() {
   if (!listeCommandesEl) return;
   const { data, error } = await supabaseClient
     .from("commandes")
-    .select("id, created_at, nom_client, email_client, adresse, total, statut, paye_le, transporteur, numero_suivi, expedie_le, avis_token, commande_lignes(nom_produit, quantite, prix_unitaire)")
+    .select("id, created_at, nom_client, email_client, adresse, livraison, remise, mode_livraison, total, statut, paye_le, transporteur, numero_suivi, expedie_le, avis_token, commande_lignes(nom_produit, quantite, prix_unitaire)")
     .order("created_at", { ascending: false })
     .limit(500);
   if (error) {
@@ -622,6 +707,7 @@ function afficherCommandes() {
       </summary>
       <p><strong>E-mail :</strong> ${echapperHTML(c.email_client)}</p>
       <p><strong>Adresse :</strong><br>${echapperHTML(c.adresse).replace(/\n/g, "<br>")}</p>
+      <p><strong>Livraison :</strong> ${echapperHTML(c.mode_livraison || "—")} (${formaterPrix(c.livraison)})${Number(c.remise) > 0 ? ` — <strong>Code promo :</strong> −${formaterPrix(c.remise)}` : ""}</p>
       <ul>
         ${(c.commande_lignes || []).map((l) =>
           `<li>${echapperHTML(l.nom_produit)} × ${Number(l.quantite)} (${formaterPrix(l.prix_unitaire)} l'unité)</li>`
@@ -766,7 +852,7 @@ async function chargerAvisAdmin() {
 /* ---------- Statistiques de visite ---------- */
 const LIBELLES_PAGES = {
   index: "Accueil", boutique: "Boutique", produit: "Fiches produits", panier: "Panier",
-  contact: "Contact", cgv: "CGV", "mentions-legales": "Mentions légales", avis: "Avis", 404: "Page introuvable",
+  contact: "Contact", cgv: "CGV", "mentions-legales": "Mentions légales", avis: "Avis", 404: "Page introuvable", atelier: "L'atelier",
 };
 
 function barres(lignes, libelle) {
@@ -846,18 +932,18 @@ async function exporter(type, bouton) {
     if (type === "commandes") {
       const { data, error } = await supabaseClient
         .from("commandes")
-        .select("id, created_at, statut, paye_le, nom_client, email_client, adresse, sous_total, livraison, total, transporteur, numero_suivi, expedie_le, commande_lignes(nom_produit, quantite, prix_unitaire)")
+        .select("id, created_at, statut, paye_le, nom_client, email_client, adresse, sous_total, mode_livraison, livraison, remise, total, transporteur, numero_suivi, expedie_le, commande_lignes(nom_produit, quantite, prix_unitaire)")
         .order("created_at", { ascending: false });
       if (error) throw error;
       const lignes = data.map((c) => ({
         ...c,
         articles: (c.commande_lignes || []).map((l) => `${l.nom_produit} x${l.quantite} (${l.prix_unitaire} €)`).join(" | "),
       }));
-      telecharger(`commandes-${date}.csv`, versCSV(lignes, ["id", "created_at", "statut", "paye_le", "nom_client", "email_client", "adresse", "articles", "sous_total", "livraison", "total", "transporteur", "numero_suivi", "expedie_le"]));
+      telecharger(`commandes-${date}.csv`, versCSV(lignes, ["id", "created_at", "statut", "paye_le", "nom_client", "email_client", "adresse", "articles", "sous_total", "mode_livraison", "livraison", "remise", "total", "transporteur", "numero_suivi", "expedie_le"]));
     } else if (type === "produits") {
       const { data, error } = await supabaseClient.from("produits").select("*").order("nom");
       if (error) throw error;
-      telecharger(`produits-${date}.csv`, versCSV(data, ["slug", "nom", "categorie", "prix", "stock", "tag", "favori", "description", "details", "image_url", "created_at"]));
+      telecharger(`produits-${date}.csv`, versCSV(data, ["slug", "nom", "categorie", "prix", "stock", "tag", "favori", "description", "details", "image_url", "images", "created_at"]));
     } else if (type === "messages") {
       const { data, error } = await supabaseClient.from("messages_contact").select("*").order("created_at", { ascending: false });
       if (error) throw error;
@@ -866,6 +952,10 @@ async function exporter(type, bouton) {
       const { data, error } = await supabaseClient.from("avis").select("*").order("created_at", { ascending: false });
       if (error) throw error;
       telecharger(`avis-${date}.csv`, versCSV(data, ["created_at", "produit_slug", "nom", "note", "commentaire", "statut"]));
+    } else if (type === "newsletter") {
+      const { data, error } = await supabaseClient.from("newsletter").select("email, consentement_le").order("consentement_le");
+      if (error) throw error;
+      telecharger(`newsletter-${date}.csv`, versCSV(data, ["email", "consentement_le"]));
     }
   } catch (e) {
     console.error("Export impossible :", e);
@@ -914,3 +1004,23 @@ async function chargerMessages() {
     </details>
   `).join("");
 }
+
+/* ---------- Newsletter : nombre d'inscrits et désinscription manuelle ---------- */
+async function chargerNewsletter() {
+  const el = document.getElementById("newsletter-admin");
+  if (!el) return;
+  const { count, error } = await supabaseClient.from("newsletter").select("id", { count: "exact", head: true });
+  const n = count || 0;
+  el.textContent = error ? "Nombre d'inscrits indisponible." : `${n} personne${n > 1 ? "s" : ""} inscrite${n > 1 ? "s" : ""}.`;
+}
+
+document.getElementById("newsletter-desinscrire")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const champ = document.getElementById("newsletter-desinscrire-email");
+  const email = champ.value.trim().toLowerCase();
+  if (!email) return;
+  const { data, error } = await supabaseClient.from("newsletter").delete().eq("email", email).select("id");
+  alert(error ? "La désinscription a échoué, merci de réessayer." : data.length ? "Adresse retirée de la liste." : "Cette adresse n'est pas inscrite.");
+  champ.value = "";
+  chargerNewsletter();
+});
