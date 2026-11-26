@@ -12,13 +12,20 @@
  * Le navigateur n'a plus aucun droit d'écriture sur commandes / commande_lignes :
  * impossible d'ajouter des articles non payés à une commande.
  *
+ * Livraison : la cliente choisit sur la page Stripe entre Colissimo (offert dès 60 € d'articles)
+ * et la remise en main propre à Pau. Les codes promo créés dans Stripe sont acceptés.
+ * Le mode choisi, les frais réels et la remise sont recopiés dans la commande après paiement.
+ *
  * Secrets requis : STRIPE_SECRET_KEY, SITE_URL
  * (SUPABASE_URL et SUPABASE_SERVICE_ROLE_KEY sont fournis automatiquement.)
  */
 import Stripe from "npm:stripe@17";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-const FRAIS_LIVRAISON_CENTIMES = 490; // 4,90 €
+// Réglages de livraison (montants en centimes)
+const FRAIS_LIVRAISON_CENTIMES = 490; // 4,90 € : Colissimo suivi
+const LIVRAISON_OFFERTE_DES_CENTIMES = 6000; // livraison offerte dès 60 € d'articles
+const PROPOSER_MAIN_PROPRE = true; // remise en main propre gratuite à Pau
 const MAX_ARTICLES_DIFFERENTS = 50;
 const MAX_QUANTITE = 99;
 const MAX_COMMANDES_EN_ATTENTE_PAR_EMAIL = 5; // sur 15 minutes (anti-abus)
@@ -149,7 +156,10 @@ Deno.serve(async (req) => {
       });
     }
 
+    const fraisLivraison = sousTotalCentimes >= LIVRAISON_OFFERTE_DES_CENTIMES ? 0 : FRAIS_LIVRAISON_CENTIMES;
+
     // 5) Enregistrement de la commande et de ses lignes
+    // (livraison et total provisoires : mis à jour après paiement selon le choix fait sur Stripe)
     const { data: commande, error: errCommande } = await supabase
       .from("commandes")
       .insert({
@@ -157,8 +167,8 @@ Deno.serve(async (req) => {
         email_client: email,
         adresse,
         sous_total: sousTotalCentimes / 100,
-        livraison: FRAIS_LIVRAISON_CENTIMES / 100,
-        total: (sousTotalCentimes + FRAIS_LIVRAISON_CENTIMES) / 100,
+        livraison: fraisLivraison / 100,
+        total: (sousTotalCentimes + fraisLivraison) / 100,
         statut: "en_attente",
       })
       .select("id")
@@ -187,11 +197,26 @@ Deno.serve(async (req) => {
           {
             shipping_rate_data: {
               type: "fixed_amount",
-              fixed_amount: { amount: FRAIS_LIVRAISON_CENTIMES, currency: "eur" },
-              display_name: "Livraison en France",
+              fixed_amount: { amount: fraisLivraison, currency: "eur" },
+              display_name: fraisLivraison === 0 ? "Colissimo suivi (offert)" : "Colissimo suivi",
+              delivery_estimate: {
+                minimum: { unit: "business_day", value: 2 },
+                maximum: { unit: "business_day", value: 5 },
+              },
             },
           },
+          ...(PROPOSER_MAIN_PROPRE
+            ? [{
+              shipping_rate_data: {
+                type: "fixed_amount" as const,
+                fixed_amount: { amount: 0, currency: "eur" },
+                display_name: "Remise en main propre à Pau (sur rendez-vous)",
+              },
+            }]
+            : []),
         ],
+        // Codes promo créés dans le tableau de bord Stripe (Catalogue de produits > Coupons)
+        allow_promotion_codes: true,
         // Facture PDF générée par Stripe et jointe au reçu envoyé à la cliente
         invoice_creation: {
           enabled: true,
