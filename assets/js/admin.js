@@ -69,6 +69,7 @@ async function afficherSelonSession(session) {
   chargerMessages();
   chargerStats();
   chargerNewsletter();
+  chargerCodes();
 }
 
 supabaseClient.auth.getSession().then(({ data }) => afficherSelonSession(data.session));
@@ -1023,4 +1024,141 @@ document.getElementById("newsletter-desinscrire")?.addEventListener("submit", as
   alert(error ? "La désinscription a échoué, merci de réessayer." : data.length ? "Adresse retirée de la liste." : "Cette adresse n'est pas inscrite.");
   champ.value = "";
   chargerNewsletter();
+});
+
+/* ---------- Codes promo (créés dans Stripe via la fonction sécurisée gerer-coupons) ---------- */
+const listeCodesEl = document.getElementById("liste-codes");
+const codeForm = document.getElementById("code-form");
+
+async function appelCoupons(corps) {
+  const { data, error } = await supabaseClient.functions.invoke("gerer-coupons", { body: corps });
+  if (error) {
+    let message = "Opération impossible, merci de réessayer.";
+    try {
+      const detail = error.context ? await error.context.json() : null;
+      if (detail && detail.erreur) message = detail.erreur;
+    } catch (e) {}
+    throw new Error(message);
+  }
+  return data;
+}
+
+function libelleReduction(c) {
+  return c.pourcentage !== null && c.pourcentage !== undefined
+    ? `-${String(c.pourcentage).replace(".", ",")} %`
+    : `-${formaterPrix(c.montant)}`;
+}
+
+function conditionsCode(c) {
+  const morceaux = [];
+  if (c.minimum) morceaux.push(`dès ${formaterPrix(c.minimum)} d'achat`);
+  if (c.expire_le) morceaux.push(`jusqu'au ${new Date(c.expire_le * 1000).toLocaleDateString("fr-FR")}`);
+  morceaux.push(c.max_utilisations
+    ? `${c.utilisations} / ${c.max_utilisations} utilisation${c.max_utilisations > 1 ? "s" : ""}`
+    : `${c.utilisations} utilisation${c.utilisations > 1 ? "s" : ""}`);
+  return morceaux.join(" · ");
+}
+
+async function chargerCodes() {
+  if (!listeCodesEl) return;
+  listeCodesEl.innerHTML = "<p>Chargement...</p>";
+  let data;
+  try {
+    data = await appelCoupons({ action: "lister" });
+  } catch (e) {
+    listeCodesEl.innerHTML = `<p class="form-note" style="color:#b3261e;">${echapperHTML(e.message)}</p>`;
+    return;
+  }
+  const modeTest = document.getElementById("codes-mode-test");
+  if (modeTest) modeTest.style.display = data.mode_test ? "block" : "none";
+
+  const maintenant = Date.now() / 1000;
+  const codes = (data.codes || []).map((c) => ({
+    ...c,
+    utilisable: c.actif && !(c.expire_le && c.expire_le < maintenant)
+      && !(c.max_utilisations && c.utilisations >= c.max_utilisations),
+  }));
+  codes.sort((a, b) => (b.utilisable - a.utilisable) || (b.cree_le - a.cree_le));
+
+  if (codes.length === 0) {
+    listeCodesEl.innerHTML = "<p>Aucun code promo pour le moment.</p>";
+    return;
+  }
+  listeCodesEl.innerHTML = `
+    <div class="admin-table-wrap">
+      <table class="cart-table">
+        <thead><tr><th>Code</th><th>Réduction</th><th>Conditions</th><th>État</th><th></th></tr></thead>
+        <tbody>
+          ${codes.map((c) => `
+            <tr>
+              <td><strong>${echapperHTML(c.code)}</strong></td>
+              <td>${echapperHTML(libelleReduction(c))}</td>
+              <td>${echapperHTML(conditionsCode(c))}</td>
+              <td><span class="admin-statut ${c.utilisable ? "admin-statut-payee" : ""}">${c.utilisable ? "Actif" : c.actif ? "Terminé" : "Désactivé"}</span></td>
+              <td>${c.actif ? `<button type="button" class="btn btn-supprimer btn-sm" data-desactiver-code="${echapperHTML(c.id)}" data-code="${echapperHTML(c.code)}">Désactiver</button>` : ""}</td>
+            </tr>`).join("")}
+        </tbody>
+      </table>
+    </div>`;
+}
+
+document.getElementById("code-type")?.addEventListener("change", (e) => {
+  const unite = document.getElementById("code-valeur-unite");
+  const valeur = document.getElementById("code-valeur");
+  const pourcent = e.target.value === "pourcentage";
+  if (unite) unite.textContent = pourcent ? "(%)" : "(€)";
+  valeur.min = pourcent ? "1" : "0.5";
+  valeur.max = pourcent ? "100" : "1000";
+  valeur.step = pourcent ? "1" : "0.01";
+  valeur.placeholder = pourcent ? "Ex : 10" : "Ex : 5";
+});
+
+document.getElementById("code-nom")?.addEventListener("input", (e) => {
+  const propre = e.target.value.toUpperCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Z0-9_-]/g, "");
+  if (propre !== e.target.value) e.target.value = propre;
+});
+
+codeForm?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const erreurEl = document.getElementById("code-form-erreur");
+  const bouton = codeForm.querySelector("button[type='submit']");
+  erreurEl.style.display = "none";
+  bouton.disabled = true;
+  try {
+    await appelCoupons({
+      action: "creer",
+      code: document.getElementById("code-nom").value.trim(),
+      type: document.getElementById("code-type").value,
+      valeur: document.getElementById("code-valeur").value,
+      minimum: document.getElementById("code-minimum").value,
+      expire_le: document.getElementById("code-fin").value,
+      max_utilisations: document.getElementById("code-max").value,
+    });
+    codeForm.reset();
+    document.getElementById("code-type").dispatchEvent(new Event("change"));
+    erreurEl.style.color = "#2e6b3f";
+    erreurEl.textContent = "Code créé : il est utilisable tout de suite sur la page de paiement.";
+    erreurEl.style.display = "block";
+    chargerCodes();
+  } catch (err) {
+    erreurEl.style.color = "#b3261e";
+    erreurEl.textContent = err.message;
+    erreurEl.style.display = "block";
+  } finally {
+    bouton.disabled = false;
+  }
+});
+
+listeCodesEl?.addEventListener("click", async (e) => {
+  const bouton = e.target.closest("[data-desactiver-code]");
+  if (!bouton) return;
+  if (!confirm(`Désactiver le code ${bouton.dataset.code} ? Il ne pourra plus être utilisé (action définitive).`)) return;
+  bouton.disabled = true;
+  try {
+    await appelCoupons({ action: "desactiver", id: bouton.dataset.desactiverCode });
+    chargerCodes();
+  } catch (err) {
+    alert(err.message);
+    bouton.disabled = false;
+  }
 });

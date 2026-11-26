@@ -257,6 +257,52 @@
         </div>
 
         <div class="admin-card">
+          <h2>Codes promo</h2>
+          <hr class="divider">
+          <p class="form-note">Les clientes saisissent le code sur la page de paiement, via le lien « Ajouter un code promotionnel ». La réduction s'applique aux articles, pas à la livraison. Gratuit : Stripe ne prend pas de frais pour les codes.</p>
+          <p class="form-note" id="codes-mode-test" style="display:none; color:#7e5f33;">Stripe est en mode test : ces codes ne marcheront pas en mode réel, il faudra les recréer après le passage en mode réel.</p>
+          <form class="form-grid" id="code-form">
+            <div class="field">
+              <label for="code-nom">Code</label>
+              <input type="text" id="code-nom" required minlength="3" maxlength="30" placeholder="Ex : BIENVENUE10" autocomplete="off">
+              <p class="form-note">Majuscules, chiffres, - ou _ (les accents et espaces sont retirés automatiquement).</p>
+            </div>
+            <div class="suivi-form" style="margin-top:0;">
+              <div class="field">
+                <label for="code-type">Type de réduction</label>
+                <select id="code-type">
+                  <option value="pourcentage">Pourcentage</option>
+                  <option value="montant">Montant fixe</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="code-valeur">Valeur <span id="code-valeur-unite">(%)</span></label>
+                <input type="number" id="code-valeur" required min="1" max="100" step="1" placeholder="Ex : 10">
+              </div>
+              <div class="field">
+                <label for="code-minimum">Achat minimum (€)</label>
+                <input type="number" id="code-minimum" min="0.5" step="0.01" placeholder="Facultatif">
+              </div>
+              <div class="field">
+                <label for="code-fin">Valable jusqu'au</label>
+                <input type="date" id="code-fin">
+              </div>
+              <div class="field">
+                <label for="code-max">Utilisations max.</label>
+                <input type="number" id="code-max" min="1" step="1" placeholder="Illimité">
+              </div>
+            </div>
+            <div class="form-actions-row">
+              <button type="submit" class="btn btn-primary">Créer le code</button>
+            </div>
+            <p class="form-note" id="code-form-erreur" role="alert" style="display:none;"></p>
+          </form>
+          <div id="liste-codes" style="margin-top:24px;">
+            <p>Chargement...</p>
+          </div>
+        </div>
+
+        <div class="admin-card">
           <h2>Newsletter</h2>
           <hr class="divider">
           <p class="form-note" id="newsletter-admin" aria-live="polite">Chargement...</p>
