@@ -655,7 +655,7 @@ function mailtoExpedition(c) {
   const corps =
 `Bonjour ${c.nom_client},
 
-Bonne nouvelle : votre commande Judit création vient d'être expédiée !
+Bonne nouvelle : votre commande Histoire et bijoux vient d'être expédiée !
 ${suivi}
 Récapitulatif :
 ${(c.commande_lignes || []).map((l) => `- ${l.nom_produit} × ${l.quantite}`).join("\n")}
@@ -664,8 +664,8 @@ Une fois votre colis reçu, vous pouvez donner votre avis sur vos pièces ici :
 ${lienAvis(c)}
 
 Merci pour votre confiance,
-Judit création`;
-  return `mailto:${encodeURIComponent(c.email_client)}?subject=${encodeURIComponent("Votre commande Judit création est en route")}&body=${encodeURIComponent(corps)}`;
+Histoire et bijoux`;
+  return `mailto:${encodeURIComponent(c.email_client)}?subject=${encodeURIComponent("Votre commande Histoire et bijoux est en route")}&body=${encodeURIComponent(corps)}`;
 }
 
 async function chargerCommandes() {
