@@ -15,6 +15,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;1,9..144,500&family=Jost:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/css/style.css">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
 </head>
 <body data-page="contact">
 <a class="skip-link" href="#contenu">Aller au contenu</a>
@@ -28,6 +30,7 @@
     <ul class="nav-links" id="menu-principal">
       <li><a href="index.html">Accueil</a></li>
       <li><a href="boutique.html">Boutique</a></li>
+      <li><a href="atelier.html">L'atelier</a></li>
       <li><a href="contact.html" class="active" aria-current="page">Contact</a></li>
     </ul>
     <div class="nav-actions">
@@ -71,6 +74,37 @@
               <option value="autre">Autre</option>
             </select>
           </div>
+          <!-- Affiché seulement pour une commande sur-mesure (main.js) -->
+          <div class="sur-mesure-champs" id="champs-sur-mesure" style="display:none;">
+            <div class="field">
+              <label for="sm-occasion">Occasion</label>
+              <select id="sm-occasion">
+                <option value="">— Choisir —</option>
+                <option>Mariage</option>
+                <option>EVJF</option>
+                <option>Baptême</option>
+                <option>Anniversaire</option>
+                <option>Autre</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="sm-date">Date de l'événement</label>
+              <input type="date" id="sm-date">
+            </div>
+            <div class="field">
+              <label for="sm-pieces">Pièces souhaitées</label>
+              <input type="text" id="sm-pieces" maxlength="200" placeholder="Ex : 1 couronne + 4 bracelets pour les demoiselles d'honneur">
+            </div>
+            <div class="field">
+              <label for="sm-couleurs">Couleurs et ambiance</label>
+              <input type="text" id="sm-couleurs" maxlength="200" placeholder="Ex : blanc, eucalyptus, touches de rose poudré">
+            </div>
+            <div class="field">
+              <label for="sm-budget">Budget indicatif</label>
+              <input type="text" id="sm-budget" maxlength="60" placeholder="Ex : 150 €">
+            </div>
+            <p class="form-note" style="margin:0;">Des photos d'inspiration ? Joignez-les simplement en répondant à mon e-mail de réponse.</p>
+          </div>
           <div class="field">
             <label for="message">Message</label>
             <textarea id="message" name="message" required maxlength="5000" placeholder="Votre message"></textarea>
@@ -108,6 +142,7 @@
       <div>
         <h4>L'atelier</h4>
         <ul>
+          <li><a href="atelier.html">Mon histoire</a></li>
           <li><a href="contact.html">Contact</a></li>
           <li><a href="mentions-legales.html">Mentions légales</a></li>
           <li><a href="cgv.html">CGV</a></li>

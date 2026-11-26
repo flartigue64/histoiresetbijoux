@@ -16,6 +16,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;1,9..144,500&family=Jost:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/css/style.css">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
 </head>
 <body data-page="panier">
 <a class="skip-link" href="#contenu">Aller au contenu</a>
@@ -29,6 +31,7 @@
     <ul class="nav-links" id="menu-principal">
       <li><a href="index.html">Accueil</a></li>
       <li><a href="boutique.html">Boutique</a></li>
+      <li><a href="atelier.html">L'atelier</a></li>
       <li><a href="contact.html">Contact</a></li>
     </ul>
     <div class="nav-actions">
@@ -95,6 +98,7 @@
             <span>Livraison</span>
             <span id="cart-shipping">0,00 €</span>
           </div>
+          <p class="form-note" id="livraison-info" style="margin:0 0 8px;"></p>
           <div class="cart-summary-row cart-summary-total">
             <span>Total</span>
             <span id="cart-total">0,00 €</span>
@@ -107,6 +111,7 @@
 
           <button type="button" class="btn btn-gold" id="btn-commander" style="width:100%; justify-content:center; margin-top:20px;">Commander avec obligation de paiement</button>
           <p class="form-note" style="text-align:center;">Paiement sécurisé par Stripe : vos données bancaires ne transitent jamais par ce site.</p>
+          <p class="form-note" style="text-align:center;">Remise en main propre gratuite à Pau et code promo : à choisir sur la page de paiement.</p>
           <p class="form-note" id="commande-erreur" role="alert" style="display:none; color:#b3261e;"></p>
 
           <a href="boutique.html" class="btn btn-outline" style="width:100%; justify-content:center; margin-top:12px;">Continuer mes achats</a>
@@ -151,6 +156,7 @@
       <div>
         <h4>L'atelier</h4>
         <ul>
+          <li><a href="atelier.html">Mon histoire</a></li>
           <li><a href="contact.html">Contact</a></li>
           <li><a href="mentions-legales.html">Mentions légales</a></li>
           <li><a href="cgv.html">CGV</a></li>

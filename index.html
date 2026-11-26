@@ -15,6 +15,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;1,9..144,500&family=Jost:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/css/style.css">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
 </head>
 <body data-page="index">
 <a class="skip-link" href="#contenu">Aller au contenu</a>
@@ -28,6 +30,7 @@
     <ul class="nav-links" id="menu-principal">
       <li><a href="index.html" class="active" aria-current="page">Accueil</a></li>
       <li><a href="boutique.html">Boutique</a></li>
+      <li><a href="atelier.html">L'atelier</a></li>
       <li><a href="contact.html">Contact</a></li>
     </ul>
     <div class="nav-actions">
@@ -125,9 +128,27 @@
         </div>
         <div class="value-item">
           <h3>Sur-mesure possible</h3>
-          <p>Pour les mariages et grandes occasions, l'atelier compose aussi des pièces sur commande.</p>
+          <p>Pour les mariages et grandes occasions, l'atelier compose aussi des pièces sur commande. <a href="contact.html?sujet=sur-mesure" style="text-decoration:underline;">Faire une demande</a></p>
         </div>
       </div>
+    </div>
+  </section>
+
+  <!-- NEWSLETTER -->
+  <section class="section-tight" id="newsletter">
+    <div class="container center-col text-center">
+      <h2>Les nouvelles de l'atelier</h2>
+      <p>Nouvelles pièces et collections de saison, directement dans votre boîte mail. Pas plus d'un ou deux e-mails par mois.</p>
+      <form class="newsletter-form" id="newsletter-form" novalidate>
+        <label for="newsletter-email" class="sr-only">Votre adresse e-mail</label>
+        <input type="email" id="newsletter-email" required maxlength="320" autocomplete="email" placeholder="votre@email.fr">
+        <button type="submit" class="btn btn-gold">Je m'inscris</button>
+        <label class="newsletter-consentement" for="newsletter-consentement">
+          <input type="checkbox" id="newsletter-consentement" required>
+          <span>J'accepte de recevoir les e-mails de Judit création. Je peux me désinscrire à tout moment grâce au lien présent dans chaque e-mail. Voir les <a href="mentions-legales.html" style="text-decoration:underline;">mentions légales</a>.</span>
+        </label>
+        <p class="form-note" id="newsletter-message" role="status" style="flex-basis:100%; margin:0;"></p>
+      </form>
     </div>
   </section>
 </main>
@@ -150,6 +171,7 @@
       <div>
         <h4>L'atelier</h4>
         <ul>
+          <li><a href="atelier.html">Mon histoire</a></li>
           <li><a href="contact.html">Contact</a></li>
           <li><a href="mentions-legales.html">Mentions légales</a></li>
           <li><a href="cgv.html">CGV</a></li>

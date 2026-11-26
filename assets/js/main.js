@@ -135,6 +135,16 @@ function formaterPrix(nombre) {
 }
 
 /* ---------- Carte produit (réutilisée boutique + accueil + produits liés) ---------- */
+/**
+ * Adresse d'une fiche produit : page fixe générée à la publication (mieux lue par Google),
+ * ou fiche dynamique en local (les pages fixes n'existent qu'une fois le site publié).
+ * Une pièce ajoutée depuis la dernière publication est redirigée par 404.html.
+ */
+function lienProduit(slug) {
+  const local = location.protocol === "file:" || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  return local ? `produit.html?id=${encodeURIComponent(slug)}` : `produit-${encodeURIComponent(slug)}.html`;
+}
+
 function carteProduitHTML(p) {
   const nom = echapperHTML(p.nom);
   const slug = echapperHTML(p.slug);
@@ -150,7 +160,7 @@ function carteProduitHTML(p) {
 
   return `
     <article class="product-card${epuise ? " epuise" : ""}" data-categorie="${echapperHTML(p.categorie)}">
-      <a href="produit.html?id=${encodeURIComponent(p.slug)}">
+      <a href="${lienProduit(p.slug)}">
         <div class="product-photo" style="overflow:hidden;">
           ${imageHTML}
           ${p.tag ? `<span class="product-tag">${echapperHTML(p.tag)}</span>` : ""}
@@ -293,6 +303,27 @@ function initContact() {
       message: document.getElementById("message").value.trim(),
     };
 
+    // Demande sur-mesure : les précisions sont ajoutées en tête du message
+    if (donnees.sujet === "sur-mesure" && donnees.message) {
+      const precisions = [
+        ["Occasion", "sm-occasion"],
+        ["Date de l'événement", "sm-date"],
+        ["Pièces souhaitées", "sm-pieces"],
+        ["Couleurs et ambiance", "sm-couleurs"],
+        ["Budget indicatif", "sm-budget"],
+      ]
+        .map(([libelle, id]) => {
+          const champ = document.getElementById(id);
+          let valeur = champ ? champ.value.trim() : "";
+          if (valeur && champ.type === "date") {
+            valeur = new Date(`${valeur}T12:00:00`).toLocaleDateString("fr-FR", { dateStyle: "long" });
+          }
+          return valeur ? `${libelle} : ${valeur}` : "";
+        })
+        .filter(Boolean);
+      if (precisions.length) donnees.message = `${precisions.join("\n")}\n\n${donnees.message}`.slice(0, 5000);
+    }
+
     if (!donnees.nom || !donnees.email || !donnees.message) {
       if (erreurEl) {
         erreurEl.textContent = "Merci de remplir votre nom, votre e-mail et votre message.";
@@ -324,6 +355,60 @@ function initContact() {
   });
 }
 
+/* ---------- Contact : champs propres aux demandes sur-mesure ---------- */
+function majChampsSurMesure() {
+  const sujet = document.getElementById("sujet");
+  const bloc = document.getElementById("champs-sur-mesure");
+  if (!sujet || !bloc) return;
+  bloc.style.display = sujet.value === "sur-mesure" ? "" : "none";
+}
+
+function initSurMesure() {
+  const sujet = document.getElementById("sujet");
+  if (!sujet) return;
+  // Lien direct : contact.html?sujet=sur-mesure
+  const demande = new URLSearchParams(location.search).get("sujet");
+  if (demande && [...sujet.options].some((o) => o.value === demande)) sujet.value = demande;
+  sujet.addEventListener("change", majChampsSurMesure);
+  sujet.form?.addEventListener("reset", () => setTimeout(majChampsSurMesure, 0));
+  majChampsSurMesure();
+}
+
+/* ---------- Newsletter (accueil) : inscription avec consentement explicite ---------- */
+function initNewsletter() {
+  const form = document.getElementById("newsletter-form");
+  if (!form) return;
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const email = document.getElementById("newsletter-email").value.trim();
+    const consentement = document.getElementById("newsletter-consentement").checked;
+    const message = document.getElementById("newsletter-message");
+    const bouton = form.querySelector("button[type='submit']");
+    const afficher = (texte, ok) => {
+      message.textContent = texte;
+      message.style.color = ok ? "var(--success)" : "var(--danger)";
+    };
+    if (email.length > 320 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+      afficher("Merci de saisir une adresse e-mail valide.", false);
+      return;
+    }
+    if (!consentement) {
+      afficher("Merci de cocher la case pour confirmer votre inscription.", false);
+      return;
+    }
+    bouton.disabled = true;
+    const { error } = await supabaseClient.rpc("inscrire_newsletter", { p_email: email });
+    bouton.disabled = false;
+    if (error) {
+      console.error("Inscription impossible :", error);
+      afficher("L'inscription n'a pas pu être enregistrée, merci de réessayer.", false);
+      return;
+    }
+    form.reset();
+    afficher("Merci ! Vous recevrez les prochaines nouvelles de l'atelier.", true);
+  });
+}
+
 /* ---------- Visuels et compteur alimentés par le catalogue ---------- */
 function initVisuelsCatalogue() {
   // Ex. <div data-visuel-produit="couronnes"> : photo du favori de la catégorie
@@ -350,7 +435,7 @@ function initVisuelsCatalogue() {
  * le produit consulté et le site d'origine (ex. "instagram.com").
  * Respecte "Do Not Track" ; désactivée sur l'admin et pour les navigateurs marqués par l'admin.
  */
-const PAGES_SUIVIES = ["index", "boutique", "produit", "panier", "contact", "cgv", "mentions-legales", "avis", "404"];
+const PAGES_SUIVIES = ["index", "boutique", "produit", "panier", "contact", "cgv", "mentions-legales", "avis", "404", "atelier"];
 
 function enregistrerVisite() {
   try {
@@ -363,7 +448,7 @@ function enregistrerVisite() {
 
   let produit = null;
   if (page === "produit") {
-    const id = new URLSearchParams(location.search).get("id");
+    const id = new URLSearchParams(location.search).get("id") || document.body.dataset.slug;
     if (id && /^[a-z0-9-]{1,120}$/.test(id)) produit = id;
   }
   let source = null;
@@ -386,6 +471,8 @@ document.addEventListener("DOMContentLoaded", () => {
   majCompteurPanier();
   initAjoutPanierGlobal();
   initContact();
+  initSurMesure();
+  initNewsletter();
   enregistrerVisite();
 });
 
