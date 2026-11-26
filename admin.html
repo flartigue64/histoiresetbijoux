@@ -306,7 +306,12 @@
           <h2>Newsletter</h2>
           <hr class="divider">
           <p class="form-note" id="newsletter-admin" aria-live="polite">Chargement...</p>
-          <p class="form-note">Pour envoyer une lettre gratuitement : téléchargez la liste (bouton « Newsletter » dans Sauvegardes), importez-la dans Brevo (offre gratuite : 300 e-mails par jour) et envoyez la campagne depuis Brevo, qui ajoute le lien de désinscription obligatoire. Si une personne vous demande directement à être retirée, saisissez son adresse ci-dessous.</p>
+          <p class="form-note"><strong>Envoi automatique :</strong> le 1er de chaque mois vers 9 h, chaque inscrit reçoit les pièces que vous avez ajoutées depuis la lettre précédente (photo, prix, lien), avec un lien de désinscription personnel. S'il n'y a aucune nouveauté, rien n'est envoyé.</p>
+          <p class="form-note" id="newsletter-auto" aria-live="polite">Chargement de l'aperçu...</p>
+          <div class="form-actions-row" style="margin-bottom:14px;">
+            <button type="button" id="btn-newsletter-test" class="btn btn-outline btn-sm">M'envoyer un test</button>
+          </div>
+          <p class="form-note">Si une personne vous demande directement à être retirée, saisissez son adresse ci-dessous.</p>
           <form id="newsletter-desinscrire" class="form-actions-row" style="flex-wrap:wrap;">
             <label for="newsletter-desinscrire-email" class="sr-only">Adresse à retirer de la liste</label>
             <input type="email" id="newsletter-desinscrire-email" required maxlength="320" placeholder="adresse@exemple.fr" style="flex:1; min-width:200px; padding:9px 10px;">

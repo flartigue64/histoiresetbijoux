@@ -29,7 +29,7 @@ const PAGES_PUBLIQUES = [
   { fichier: "cgv.html", priorite: "0.2", frequence: "yearly" },
   { fichier: "mentions-legales.html", priorite: "0.2", frequence: "yearly" },
 ];
-const PAGES_PRIVEES = ["admin.html", "panier.html", "avis.html"];
+const PAGES_PRIVEES = ["admin.html", "panier.html", "avis.html", "desinscription.html"];
 
 const echapperXML = (t) => String(t ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const httpsOuVide = (u) => (typeof u === "string" && /^https:\/\/[^\s"<>]+$/.test(u) ? u : "");

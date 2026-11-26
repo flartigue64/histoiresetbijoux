@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://ylqfehmmqsvmidycttfj.supabase.co; connect-src 'self' https://ylqfehmmqsvmidycttfj.supabase.co wss://ylqfehmmqsvmidycttfj.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="no-referrer">
+<base href="__BASE_URL__/">
+<title>Désinscription — Histoire et bijoux</title>
+<meta name="description" content="Se désinscrire de la newsletter Histoire et bijoux.">
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;1,9..144,500&family=Jost:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/style.css">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+</head>
+<body data-page="desinscription">
+<a class="skip-link" href="#contenu">Aller au contenu</a>
+
+<header class="site-header">
+  <nav class="nav" aria-label="Navigation principale">
+    <a href="index.html" class="logo">Histoire et bijoux</a>
+    <button class="nav-toggle" aria-label="Ouvrir le menu" aria-controls="menu-principal">
+      <span></span><span></span><span></span>
+    </button>
+    <ul class="nav-links" id="menu-principal">
+      <li><a href="index.html">Accueil</a></li>
+      <li><a href="boutique.html">Boutique</a></li>
+      <li><a href="atelier.html">L'atelier</a></li>
+      <li><a href="contact.html">Contact</a></li>
+    </ul>
+    <div class="nav-actions">
+      <a href="panier.html" class="cart-link">
+        Panier <span class="cart-count" aria-label="articles dans le panier">0</span>
+      </a>
+    </div>
+  </nav>
+</header>
+
+<main id="contenu">
+  <section class="section">
+    <div class="container center-col text-center">
+      <span class="hero-eyebrow">Newsletter</span>
+      <h1>Se désinscrire</h1>
+      <p>Vous ne souhaitez plus recevoir les nouveautés de l'atelier ? Un clic suffit, sans justification.</p>
+      <div class="hero-cta" style="justify-content:center;">
+        <button type="button" id="btn-desinscrire" class="btn btn-primary" hidden>Me désinscrire</button>
+      </div>
+      <p class="form-note" id="desinscription-message" role="status" style="margin-top:18px;"></p>
+      <p><a href="index.html" style="text-decoration:underline;">Retour à l'accueil</a></p>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="container">
+    <div class="footer-bottom">
+      <span>&copy; 2026 Histoire et bijoux. Tous droits réservés.</span>
+      <span><a href="mentions-legales.html">Mentions légales</a></span>
+    </div>
+  </div>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js" integrity="sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O" crossorigin="anonymous"></script>
+<script src="assets/js/produits.js"></script>
+<script src="assets/js/main.js"></script>
+<script src="assets/js/desinscription.js"></script>
+</body>
+</html>
