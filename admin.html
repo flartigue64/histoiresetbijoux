@@ -40,6 +40,18 @@
   .admin-head-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
   .admin-head-row select { padding: 8px 10px; border: 1px solid var(--line); background: var(--white); font-family: var(--font-body); }
   .export-row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .textes-filtres { display: flex; gap: 10px; flex-wrap: wrap; margin: 16px 0; }
+  .textes-filtres select, .textes-filtres input { padding: 8px 10px; border: 1px solid var(--line); background: var(--white); font-family: var(--font-body); }
+  .textes-filtres input { flex: 1; min-width: 180px; }
+  .textes-groupe { border-bottom: 1px solid rgba(0,0,0,.08); padding: 10px 0; }
+  .textes-groupe summary { cursor: pointer; font-weight: 500; }
+  .texte-ligne { display: grid; gap: 4px; padding: 10px 0 10px 12px; border-left: 3px solid transparent; }
+  .texte-ligne.texte-modifie { border-left-color: var(--gold, #b8925a); }
+  .texte-ligne label { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; opacity: .7; }
+  .texte-ligne textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line); font-family: var(--font-body); font-size: 15px; resize: vertical; }
+  .texte-aide { font-size: 13px; opacity: .75; }
+  .lien-bouton { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; }
+  .textes-barre { position: sticky; bottom: 0; background: #fff; padding: 12px 0; border-top: 1px solid rgba(0,0,0,.08); }
   .stats-total { font-size: 1.05rem; }
   .stats-total strong { font-family: var(--font-display); font-size: 1.8rem; color: var(--pine-deep); }
   .stats-jours { display: flex; align-items: flex-end; gap: 2px; height: 110px; border-bottom: 1px solid var(--line); margin: 14px 0 26px; }
@@ -319,6 +331,27 @@
           </form>
         </div>
 
+        <div class="admin-card" id="textes-site">
+          <h2>Textes du site</h2>
+          <hr class="divider">
+          <p class="form-note">Modifiez ici n'importe quel texte des pages : titres, paragraphes, boutons, menu, pied de page, CGV, mentions légales, titre de l'onglet et description pour Google. Seul le texte change : les liens et la mise en page restent en place. Effacez un texte ou cliquez sur « Rétablir » pour revenir à l'original.</p>
+          <p class="form-note">Les produits se modifient dans la carte Produits. Les messages qui s'affichent après une action (confirmation d'envoi, erreurs) restent dans le code : demandez-les-moi.</p>
+          <button type="button" id="btn-textes-ouvrir" class="btn btn-outline btn-sm">Afficher les textes du site</button>
+          <div id="textes-zone" hidden>
+            <div class="textes-filtres">
+              <label for="textes-page" class="sr-only">Page</label>
+              <select id="textes-page"></select>
+              <label for="textes-recherche" class="sr-only">Rechercher un texte</label>
+              <input type="search" id="textes-recherche" placeholder="Rechercher un mot...">
+            </div>
+            <div id="textes-liste"></div>
+            <div class="textes-barre">
+              <button type="button" id="btn-textes-enregistrer" class="btn btn-primary btn-sm" disabled>Aucune modification</button>
+            </div>
+          </div>
+          <p class="form-note" id="textes-etat" aria-live="polite"></p>
+        </div>
+
         <div class="admin-card">
           <h2>Sauvegardes</h2>
           <hr class="divider">
@@ -349,7 +382,9 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js" integrity="sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O" crossorigin="anonymous"></script>
 <script src="assets/js/produits.js"></script>
+<script src="assets/js/textes.js" data-sans-application></script>
 <script src="assets/js/main.js"></script>
 <script src="assets/js/admin.js"></script>
+<script src="assets/js/admin-textes.js"></script>
 </body>
 </html>
