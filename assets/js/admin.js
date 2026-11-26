@@ -69,6 +69,7 @@ async function afficherSelonSession(session) {
   chargerMessages();
   chargerStats();
   chargerNewsletter();
+  chargerApercuNewsletter();
   chargerCodes();
 }
 
@@ -1024,6 +1025,55 @@ document.getElementById("newsletter-desinscrire")?.addEventListener("submit", as
   alert(error ? "La désinscription a échoué, merci de réessayer." : data.length ? "Adresse retirée de la liste." : "Cette adresse n'est pas inscrite.");
   champ.value = "";
   chargerNewsletter();
+});
+
+/* ---------- Newsletter mensuelle automatique (fonction newsletter-mensuelle) ---------- */
+async function appelNewsletter(corps) {
+  const { data, error } = await supabaseClient.functions.invoke("newsletter-mensuelle", { body: corps });
+  if (error) {
+    let message = "Opération impossible, merci de réessayer.";
+    try {
+      const detail = error.context ? await error.context.json() : null;
+      if (detail && detail.erreur) message = detail.erreur;
+    } catch (e) {}
+    throw new Error(message);
+  }
+  return data;
+}
+
+async function chargerApercuNewsletter() {
+  const el = document.getElementById("newsletter-auto");
+  if (!el) return;
+  try {
+    const a = await appelNewsletter({ action: "apercu" });
+    const date = (d) => new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+    const lignes = [];
+    if (!a.emails_actifs) lignes.push("⚠ L'envoi des e-mails par le serveur n'est pas activé : aucune lettre ne partira.");
+    lignes.push(
+      a.produits.length
+        ? `Prochaine lettre le ${date(a.prochain)} vers 9 h avec ${a.produits.length} nouveauté${a.produits.length > 1 ? "s" : ""} : ${a.produits.map((p) => p.nom).join(", ")}.`
+        : `Prochaine lettre le ${date(a.prochain)} vers 9 h, seulement si vous ajoutez des pièces d'ici là (aucune nouveauté depuis le ${date(a.depuis)}).`,
+    );
+    if (a.abonnes > 150) lignes.push(`⚠ ${a.abonnes} inscrits : l'offre gratuite d'EmailJS (200 e-mails par mois, commandes comprises) risque de ne pas suffire.`);
+    const dernier = (a.envois || []).find((e) => e.nb_envoyes > 0);
+    if (dernier) lignes.push(`Dernière lettre : ${date(dernier.cree_le)}, envoyée à ${dernier.nb_envoyes} personne${dernier.nb_envoyes > 1 ? "s" : ""}${dernier.statut === "en_cours" ? " (envoi en cours)" : ""}.`);
+    el.innerHTML = lignes.map((l) => `<span style="display:block;">${echapperHTML(l)}</span>`).join("");
+  } catch (e) {
+    el.textContent = `Aperçu indisponible : ${e.message}`;
+  }
+}
+
+document.getElementById("btn-newsletter-test")?.addEventListener("click", async (e) => {
+  const bouton = e.currentTarget;
+  bouton.disabled = true;
+  try {
+    const r = await appelNewsletter({ action: "test" });
+    alert(`Lettre de test envoyée à ${r.envoye_a}.${r.exemple ? "\nAucune nouveauté pour l'instant : l'exemple montre vos 3 dernières pièces." : ""}`);
+  } catch (err) {
+    alert(err.message);
+  } finally {
+    bouton.disabled = false;
+  }
 });
 
 /* ---------- Codes promo (créés dans Stripe via la fonction sécurisée gerer-coupons) ---------- */
