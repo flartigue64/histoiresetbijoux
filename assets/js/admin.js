@@ -63,7 +63,9 @@ async function afficherSelonSession(session) {
 
   loginSection.style.display = "none";
   panelSection.style.display = "block";
+  await chargerCategoriesAdmin(); // les noms des catégories servent à la liste des produits
   await chargerListeAdmin(); // d'abord les produits : leurs noms servent aux avis et aux statistiques
+  chargerReglagesLivraison();
   chargerCommandes();
   chargerAvisAdmin();
   chargerMessages();
@@ -190,6 +192,7 @@ const imagePreview = document.getElementById("image-preview");
 const btnSupprimerImage = document.getElementById("btn-supprimer-image");
 
 let imageUrlActuelle = null; // url déjà enregistrée en base (en édition)
+let fichierImageChoisi = null; // photo principale choisie (déjà convertie si elle était en HEIC)
 let imageSupprimee = false; // vrai si l'utilisateur a cliqué sur "Retirer la photo"
 
 /* ---------- Photos supplémentaires (galerie de la fiche produit) ---------- */
@@ -221,19 +224,37 @@ function afficherImagesSupp() {
   });
 }
 
-champImagesSupp?.addEventListener("change", () => {
+champImagesSupp?.addEventListener("change", async () => {
   const erreurEl = document.getElementById("produit-form-erreur");
-  for (const fichier of champImagesSupp.files) {
+  erreurEl.style.display = "none";
+  const fichiers = [...champImagesSupp.files];
+  champImagesSupp.value = "";
+  const refusees = [];
+  let tropDePhotos = false;
+  for (const brut of fichiers) {
     if (imagesSupp.length >= MAX_PHOTOS_SUPP) {
-      erreurEl.textContent = `${MAX_PHOTOS_SUPP} photos supplémentaires au maximum.`;
-      erreurEl.style.display = "block";
+      tropDePhotos = true;
       break;
     }
-    if (!TYPES_IMAGES[fichier.type] || fichier.size > 25 * 1024 * 1024) continue;
+    const verdict = verifierFichierImage(brut);
+    if (verdict) {
+      refusees.push(`« ${brut.name} » : ${verdict}`);
+      continue;
+    }
+    const fichier = await convertirSiHeic(brut);
+    if (!fichier) {
+      refusees.push(`« ${brut.name} » : ${MESSAGE_HEIC}`);
+      continue;
+    }
     imagesSupp.push({ fichier, apercu: URL.createObjectURL(fichier) });
   }
-  champImagesSupp.value = "";
   afficherImagesSupp();
+  const messages = [...refusees];
+  if (tropDePhotos) messages.push(`${MAX_PHOTOS_SUPP} photos supplémentaires au maximum : les suivantes n'ont pas été ajoutées.`);
+  if (messages.length) {
+    erreurEl.textContent = `Photo${refusees.length > 1 ? "s" : ""} non ajoutée${refusees.length > 1 ? "s" : ""} : ${messages.join(" ")}`;
+    erreurEl.style.display = "block";
+  }
 });
 
 function chargerImagesSupp(urls) {
@@ -243,9 +264,20 @@ function chargerImagesSupp(urls) {
   afficherImagesSupp();
 }
 
-champImage.addEventListener("change", () => {
-  const fichier = champImage.files[0];
-  if (!fichier) return;
+champImage.addEventListener("change", async () => {
+  const brut = champImage.files[0];
+  if (!brut) return;
+  const erreurEl = document.getElementById("produit-form-erreur");
+  erreurEl.style.display = "none";
+  const verdict = verifierFichierImage(brut);
+  const fichier = verdict ? null : await convertirSiHeic(brut);
+  if (!fichier) {
+    champImage.value = "";
+    erreurEl.textContent = `Photo non ajoutée : ${verdict || MESSAGE_HEIC}`;
+    erreurEl.style.display = "block";
+    return;
+  }
+  fichierImageChoisi = fichier;
   imageSupprimee = false;
   imagePreview.src = URL.createObjectURL(fichier);
   imagePreviewWrap.style.display = "block";
@@ -253,6 +285,7 @@ champImage.addEventListener("change", () => {
 
 btnSupprimerImage.addEventListener("click", () => {
   champImage.value = "";
+  fichierImageChoisi = null;
   imagePreview.removeAttribute("src");
   imagePreviewWrap.style.display = "none";
   imageSupprimee = true;
@@ -262,6 +295,7 @@ function afficherApercuImage(url) {
   imageUrlActuelle = url || null;
   imageSupprimee = false;
   champImage.value = "";
+  fichierImageChoisi = null;
   const sure = urlImageSure(url);
   if (sure) {
     imagePreview.src = sure;
@@ -278,21 +312,77 @@ function afficherApercuImage(url) {
  * n'est pas plus légère, l'originale est conservée.
  */
 const COTE_MAX_IMAGE = 1600;
+const TAILLE_MAX_AVANT_COMPRESSION = 25 * 1024 * 1024;
+const MESSAGE_HEIC = "photo d'iPhone (HEIC) que ce navigateur ne sait pas lire. Ouvrez l'admin depuis l'iPhone ou un Mac (Safari), ou réglez l'iPhone sur Réglages > Appareil photo > Formats > « Le plus compatible ».";
+
+/** Photo d'iPhone au format HEIC/HEIF (le type est parfois vide sous Windows : on regarde aussi l'extension). */
+function estHeic(fichier) {
+  return /^image\/hei[cf]/i.test(fichier.type) || /\.hei[cf]$/i.test(fichier.name || "");
+}
+
+/** Renvoie un message si le fichier ne peut pas être utilisé, sinon "". */
+function verifierFichierImage(fichier) {
+  if (!TYPES_IMAGES[fichier.type] && !estHeic(fichier)) return "format non accepté (JPG, PNG, WebP, AVIF, GIF ou HEIC).";
+  if (fichier.size > TAILLE_MAX_AVANT_COMPRESSION) return "photo trop lourde (25 Mo maximum).";
+  return "";
+}
+
+/** Dessine une image dans un canvas, via createImageBitmap ou, à défaut, une balise <img>. */
+async function dessinerImage(fichier, coteMax) {
+  let source;
+  let largeur;
+  let hauteur;
+  let liberer = () => {};
+  try {
+    source = await createImageBitmap(fichier);
+    largeur = source.width;
+    hauteur = source.height;
+    liberer = () => source.close?.();
+  } catch (e) {
+    const url = URL.createObjectURL(fichier);
+    source = new Image();
+    source.src = url;
+    try {
+      await source.decode();
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+    largeur = source.naturalWidth;
+    hauteur = source.naturalHeight;
+  }
+  if (!largeur || !hauteur) throw new Error("Image illisible");
+  const ratio = Math.min(1, coteMax / Math.max(largeur, hauteur));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(largeur * ratio);
+  canvas.height = Math.round(hauteur * ratio);
+  canvas.getContext("2d").drawImage(source, 0, 0, canvas.width, canvas.height);
+  liberer();
+  return canvas;
+}
+
+/** Convertit une photo HEIC en JPEG (si le navigateur sait la lire). null si impossible. */
+async function convertirSiHeic(fichier) {
+  if (!estHeic(fichier)) return fichier;
+  try {
+    const canvas = await dessinerImage(fichier, COTE_MAX_IMAGE);
+    const blob = await canvasVersBlob(canvas, "image/jpeg", 0.88);
+    if (!blob) return null;
+    const nom = (fichier.name || "photo").replace(/\.[^.]+$/, "") + ".jpg";
+    return new File([blob], nom, { type: "image/jpeg" });
+  } catch (e) {
+    console.warn("Photo HEIC illisible dans ce navigateur :", e);
+    return null;
+  }
+}
 
 function canvasVersBlob(canvas, type, qualite) {
   return new Promise((resolve) => canvas.toBlob(resolve, type, qualite));
 }
 
 async function compresserImage(fichier) {
-  if (fichier.type === "image/gif" || !window.createImageBitmap) return fichier;
+  if (fichier.type === "image/gif") return fichier;
   try {
-    const bitmap = await createImageBitmap(fichier);
-    const ratio = Math.min(1, COTE_MAX_IMAGE / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(bitmap.width * ratio);
-    canvas.height = Math.round(bitmap.height * ratio);
-    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    bitmap.close?.();
+    const canvas = await dessinerImage(fichier, COTE_MAX_IMAGE);
     let blob = await canvasVersBlob(canvas, "image/webp", 0.82);
     if (!blob || blob.type !== "image/webp") blob = await canvasVersBlob(canvas, "image/jpeg", 0.85);
     if (!blob || blob.size >= fichier.size) return fichier;
@@ -338,6 +428,8 @@ async function chargerListeAdmin() {
   }
   produitsAdmin = data || [];
   afficherListeAdmin(produitsAdmin);
+  if (categoriesAdmin.length) afficherCategoriesAdmin(); // nombre de produits par catégorie
+  chargerEtatPublication();
 }
 
 function afficherListeAdmin(produits) {
@@ -439,6 +531,9 @@ function chargerProduitDansFormulaire(id) {
   champNom.value = p.nom;
   champSlug.value = p.slug;
   champSlug.dataset.modifieManuellement = "1";
+  champSlug.readOnly = true;
+  document.getElementById("produit-form-succes").style.display = "none";
+  remplirSelectCategories(p.categorie);
   document.getElementById("produit-categorie-input").value = p.categorie;
   document.getElementById("produit-prix-input").value = p.prix;
   document.getElementById("produit-description-input").value = p.description || "";
@@ -462,6 +557,7 @@ function reinitialiserFormulaire() {
   btnAnnulerEdition.style.display = "none";
   produitForm.reset();
   champSlug.dataset.modifieManuellement = "";
+  champSlug.readOnly = false;
   viderDetails();
   afficherApercuImage(null);
   chargerImagesSupp([]);
@@ -478,13 +574,11 @@ produitForm.addEventListener("submit", async (e) => {
     erreurEl.style.display = "block";
   };
 
-  const fichierImage = champImage.files[0];
+  const succesEl = document.getElementById("produit-form-succes");
+  if (succesEl) succesEl.style.display = "none";
+  const fichierImage = fichierImageChoisi;
   if (fichierImage && !TYPES_IMAGES[fichierImage.type]) {
-    afficherErreur("Format de photo non accepté (JPG, PNG, WebP, AVIF ou GIF uniquement).");
-    return;
-  }
-  if (fichierImage && fichierImage.size > 25 * 1024 * 1024) {
-    afficherErreur("L'image est trop lourde (25 Mo maximum avant compression).");
+    afficherErreur("Format de photo non accepté (JPG, PNG, WebP, AVIF, GIF ou HEIC uniquement).");
     return;
   }
 
@@ -571,8 +665,11 @@ produitForm.addEventListener("submit", async (e) => {
   bouton.textContent = "Enregistrement...";
 
   let error;
+  const etaitEnEdition = Boolean(idEnEdition);
   if (idEnEdition) {
-    ({ error } = await supabaseClient.from("produits").update(donnees).eq("id", idEnEdition));
+    // L'identifiant web ne change plus après la création (la base le refuse aussi)
+    const { slug: _slugFige, ...modifications } = donnees;
+    ({ error } = await supabaseClient.from("produits").update(modifications).eq("id", idEnEdition));
   } else {
     ({ error } = await supabaseClient.from("produits").insert(donnees));
   }
@@ -587,7 +684,11 @@ produitForm.addEventListener("submit", async (e) => {
     afficherErreur(
       error.code === "23505" || (error.message && error.message.includes("duplicate"))
         ? "Cet identifiant web (slug) est déjà utilisé par un autre produit."
-        : "Une erreur est survenue, merci de vérifier les champs et de réessayer."
+        : error.message && error.message.includes("Identifiant web non modifiable")
+          ? "L'identifiant web d'un produit ne peut plus être changé après sa création."
+          : error.code === "23503"
+            ? "Cette catégorie n'existe plus : rechargez la page et choisissez-en une autre."
+            : "Une erreur est survenue, merci de vérifier les champs et de réessayer."
     );
     return;
   }
@@ -601,8 +702,15 @@ produitForm.addEventListener("submit", async (e) => {
     imagesSuppInitiales.filter((u) => !donnees.images.includes(u)).forEach(supprimerImageStockage);
   }
 
+  const nomEnregistre = donnees.nom;
   reinitialiserFormulaire();
   chargerListeAdmin();
+  if (succesEl) {
+    succesEl.textContent = etaitEnEdition
+      ? `Modifications de « ${nomEnregistre} » enregistrées ✓ Elles sont visibles tout de suite sur le site.`
+      : `« ${nomEnregistre} » est ajouté à la boutique ✓`;
+    succesEl.style.display = "block";
+  }
 });
 
 /* ---------- Suppression ---------- */
@@ -630,11 +738,13 @@ const LIBELLES_STATUT = {
   expediee: "Expédiée",
   annulee: "Annulée",
   expiree: "Expirée",
+  remboursee: "Remboursée",
 };
 const FILTRES_COMMANDES = {
   a_traiter: ["payee", "preparee"],
   expediees: ["expediee"],
   payees: ["payee", "preparee", "expediee"],
+  remboursees: ["remboursee"],
   toutes: null,
 };
 let commandesAdmin = [];
@@ -673,7 +783,7 @@ async function chargerCommandes() {
   if (!listeCommandesEl) return;
   const { data, error } = await supabaseClient
     .from("commandes")
-    .select("id, created_at, nom_client, email_client, adresse, livraison, remise, mode_livraison, total, statut, paye_le, transporteur, numero_suivi, expedie_le, avis_token, commande_lignes(nom_produit, quantite, prix_unitaire)")
+    .select("id, created_at, nom_client, email_client, adresse, livraison, remise, mode_livraison, total, statut, paye_le, transporteur, numero_suivi, expedie_le, avis_token, alerte_stock, rembourse, rembourse_le, stock_remis, commande_lignes(nom_produit, quantite, prix_unitaire)")
     .order("created_at", { ascending: false })
     .limit(500);
   if (error) {
@@ -704,9 +814,12 @@ function afficherCommandes() {
     <details class="admin-item" data-commande="${id}">
       <summary>
         <strong>${new Date(c.created_at).toLocaleString("fr-FR")}</strong> —
+        ${c.alerte_stock ? `<span style="color:var(--danger);" title="Stock insuffisant">⚠</span>` : ""}
         ${echapperHTML(c.nom_client)} — ${formaterPrix(c.total)} —
         <span class="admin-statut admin-statut-${echapperHTML(c.statut)}">${echapperHTML(LIBELLES_STATUT[c.statut] || c.statut)}</span>
       </summary>
+      ${c.alerte_stock ? `<p class="form-note" style="color:var(--danger); font-weight:600;">⚠ Stock insuffisant au moment du paiement : une pièce de cette commande était déjà vendue. Proposez à la cliente de la refaire sur commande, ou remboursez-la avec le bouton « Annuler et rembourser ».</p>` : ""}
+      ${blocRemboursement(c)}
       <p><strong>E-mail :</strong> ${echapperHTML(c.email_client)}</p>
       <p><strong>Adresse :</strong><br>${echapperHTML(c.adresse).replace(/\n/g, "<br>")}</p>
       <p><strong>Livraison :</strong> ${echapperHTML(c.mode_livraison || "—")} (${formaterPrix(c.livraison)})${Number(c.remise) > 0 ? ` — <strong>Code promo :</strong> −${formaterPrix(c.remise)}` : ""}</p>
@@ -738,14 +851,22 @@ function afficherCommandes() {
         <button type="button" class="btn btn-primary btn-sm" data-enregistrer-suivi="${id}">Enregistrer</button>
         ${c.statut === "expediee" ? `<a class="btn btn-outline btn-sm" href="${echapperHTML(mailtoExpedition(c))}">Prévenir la cliente par e-mail</a>` : ""}
         <button type="button" class="btn btn-outline btn-sm" data-copier-avis="${id}">Copier le lien d'avis</button>
+        <button type="button" class="btn btn-outline btn-sm btn-danger-outline" data-rembourser="${id}">Annuler et rembourser</button>
       </div>
       <p class="form-note" data-message-suivi style="display:none;"></p>` : ""}
+      <p class="form-note" data-message-remboursement style="display:none;"></p>
       <p class="form-note">Référence : ${id}</p>
     </details>`;
   }).join("");
 
   listeCommandesEl.querySelectorAll("[data-enregistrer-suivi]").forEach((btn) => {
     btn.addEventListener("click", () => enregistrerSuivi(btn.dataset.enregistrerSuivi, btn));
+  });
+  listeCommandesEl.querySelectorAll("[data-rembourser]").forEach((btn) => {
+    btn.addEventListener("click", () => rembourserCommande(btn.dataset.rembourser, btn));
+  });
+  listeCommandesEl.querySelectorAll("[data-remettre-stock]").forEach((btn) => {
+    btn.addEventListener("click", () => remettreEnStock(btn.dataset.remettreStock, btn));
   });
   listeCommandesEl.querySelectorAll("[data-copier-avis]").forEach((btn) => {
     btn.addEventListener("click", async () => {
@@ -759,6 +880,86 @@ function afficherCommandes() {
       }
     });
   });
+}
+
+/* ---------- Commandes : remboursements ---------- */
+function blocRemboursement(c) {
+  const id = echapperHTML(c.id);
+  const montant = Number(c.rembourse) || 0;
+  let html = "";
+  if (montant > 0) {
+    const quand = c.rembourse_le ? ` le ${new Date(c.rembourse_le).toLocaleDateString("fr-FR")}` : "";
+    const partiel = c.statut !== "remboursee";
+    html += `<p class="form-note" style="font-weight:600;">${partiel ? "Remboursé partiellement" : "Remboursée"} : ${formaterPrix(montant)}${quand}.</p>`;
+  }
+  if (c.statut === "remboursee") {
+    html += c.stock_remis
+      ? `<p class="form-note">Les pièces ont été remises en stock ✓</p>`
+      : `<p class="form-note">Les pièces n'ont pas été remises en stock (commande déjà expédiée, ou pièce déjà vendue). Quand vous récupérez la pièce en bon état, cliquez sur le bouton ci-dessous.</p>
+         <div class="admin-actions"><button type="button" class="btn btn-outline btn-sm" data-remettre-stock="${id}">Remettre en stock</button></div>`;
+  }
+  return html;
+}
+
+function messageCommande(id, texte, ok) {
+  const bloc = listeCommandesEl.querySelector(`[data-commande="${CSS.escape(id)}"]`);
+  if (!bloc) return;
+  bloc.open = true;
+  const msg = bloc.querySelector("[data-message-remboursement]");
+  if (!msg) return;
+  msg.textContent = texte;
+  msg.style.color = ok ? "var(--success)" : "var(--danger)";
+  msg.style.display = "block";
+}
+
+async function rembourserCommande(id, bouton) {
+  const c = commandesAdmin.find((x) => x.id === id);
+  if (!c) return;
+  const reste = Math.round((Number(c.total) - (Number(c.rembourse) || 0)) * 100) / 100;
+  const etape = c.statut === "expediee"
+    ? "\n\nCette commande est déjà expédiée : les pièces ne seront pas remises en stock automatiquement (bouton « Remettre en stock » à réception du retour)."
+    : "\n\nLes pièces seront remises en vente automatiquement.";
+  if (!confirm(`Rembourser ${formaterPrix(reste)} à ${c.nom_client} et annuler la commande ?\n\nLa cliente recevra un e-mail de confirmation. Cette action ne peut pas être annulée.${etape}`)) return;
+
+  bouton.disabled = true;
+  bouton.textContent = "Remboursement en cours…";
+  const { data, error } = await supabaseClient.functions.invoke("rembourser-commande", { body: { id } });
+  if (error || !data?.rembourse) {
+    let texte = "Le remboursement n'a pas pu être fait. Réessayez, ou remboursez depuis Stripe.";
+    try {
+      const corps = await error?.context?.json?.();
+      if (corps?.erreur) texte = corps.erreur;
+    } catch (e) { /* message par défaut */ }
+    bouton.disabled = false;
+    bouton.textContent = "Annuler et rembourser";
+    messageCommande(id, texte, false);
+    return;
+  }
+  commandesGardeesVisibles.add(id);
+  await chargerCommandes();
+  if (typeof chargerListeAdmin === "function") chargerListeAdmin();
+  const morceaux = ["Commande remboursée."];
+  if (data.stock_remis) morceaux.push("Les pièces sont de nouveau en vente.");
+  morceaux.push(data.email === false
+    ? "Attention : l'e-mail à la cliente n'est pas parti, prévenez-la vous-même."
+    : "La cliente a reçu un e-mail de confirmation.");
+  messageCommande(id, morceaux.join(" "), data.email !== false);
+}
+
+async function remettreEnStock(id, bouton) {
+  if (!confirm("Remettre les pièces de cette commande en stock ? Elles redeviendront disponibles à la vente.")) return;
+  bouton.disabled = true;
+  const { error } = await supabaseClient.rpc("remettre_stock_commande", { p_commande: id });
+  if (error) {
+    console.error("Remise en stock impossible :", error);
+    bouton.disabled = false;
+    messageCommande(id, "La remise en stock a échoué, merci de réessayer.", false);
+    return;
+  }
+  commandesGardeesVisibles.add(id);
+  await chargerCommandes();
+  if (typeof chargerListeAdmin === "function") chargerListeAdmin();
+  messageCommande(id, "Les pièces sont de nouveau en vente.", true);
 }
 
 async function enregistrerSuivi(id, bouton) {
@@ -894,7 +1095,7 @@ async function chargerStats() {
     <p class="stats-total"><strong>${data.total}</strong> pages vues sur ${jours} jours
       (${(data.total / jours).toFixed(1).replace(".", ",")} par jour en moyenne)</p>
     <div class="stats-jours" role="img" aria-label="Pages vues par jour">
-      ${jourList.map((d) => `<span title="${new Date(d.jour).toLocaleDateString("fr-FR")} : ${d.n}" style="height:${Math.max(2, (d.n / maxJour) * 100)}%"></span>`).join("")}
+      ${jourList.map((d) => `<span title="${new Date(`${d.jour}T12:00:00`).toLocaleDateString("fr-FR")} : ${d.n}" style="height:${Math.max(2, (d.n / maxJour) * 100)}%"></span>`).join("")}
     </div>
     <div class="stats-grille">
       <div><h3>Pages</h3>${barres(data.pages, (l) => LIBELLES_PAGES[l.page] || l.page)}</div>
@@ -934,14 +1135,14 @@ async function exporter(type, bouton) {
     if (type === "commandes") {
       const { data, error } = await supabaseClient
         .from("commandes")
-        .select("id, created_at, statut, paye_le, nom_client, email_client, adresse, sous_total, mode_livraison, livraison, remise, total, transporteur, numero_suivi, expedie_le, commande_lignes(nom_produit, quantite, prix_unitaire)")
+        .select("id, created_at, statut, paye_le, nom_client, email_client, adresse, sous_total, mode_livraison, livraison, remise, total, rembourse, rembourse_le, transporteur, numero_suivi, expedie_le, commande_lignes(nom_produit, quantite, prix_unitaire)")
         .order("created_at", { ascending: false });
       if (error) throw error;
       const lignes = data.map((c) => ({
         ...c,
         articles: (c.commande_lignes || []).map((l) => `${l.nom_produit} x${l.quantite} (${l.prix_unitaire} €)`).join(" | "),
       }));
-      telecharger(`commandes-${date}.csv`, versCSV(lignes, ["id", "created_at", "statut", "paye_le", "nom_client", "email_client", "adresse", "articles", "sous_total", "mode_livraison", "livraison", "remise", "total", "transporteur", "numero_suivi", "expedie_le"]));
+      telecharger(`commandes-${date}.csv`, versCSV(lignes, ["id", "created_at", "statut", "paye_le", "nom_client", "email_client", "adresse", "articles", "sous_total", "mode_livraison", "livraison", "remise", "total", "rembourse", "rembourse_le", "transporteur", "numero_suivi", "expedie_le"]));
     } else if (type === "produits") {
       const { data, error } = await supabaseClient.from("produits").select("*").order("nom");
       if (error) throw error;
@@ -1211,4 +1412,291 @@ listeCodesEl?.addEventListener("click", async (e) => {
     alert(err.message);
     bouton.disabled = false;
   }
+});
+
+/* ---------- Livraison : réglages communs au panier et au paiement Stripe ---------- */
+const livraisonForm = document.getElementById("livraison-form");
+
+function messageCarte(id, texte, ok) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.textContent = texte;
+  el.style.color = ok ? "var(--success)" : "var(--danger)";
+  el.style.display = texte ? "block" : "none";
+}
+
+async function chargerReglagesLivraison() {
+  if (!livraisonForm) return;
+  const { data, error } = await supabaseClient
+    .from("reglages_boutique")
+    .select("livraison_frais, livraison_offerte_des, main_propre, main_propre_libelle")
+    .eq("id", 1)
+    .maybeSingle();
+  if (error || !data) {
+    console.error("Réglages de livraison illisibles :", error);
+    messageCarte("livraison-message", "Impossible de lire les réglages de livraison.", false);
+    return;
+  }
+  document.getElementById("livraison-frais").value = Number(data.livraison_frais).toFixed(2);
+  document.getElementById("livraison-seuil").value = data.livraison_offerte_des === null ? "" : Number(data.livraison_offerte_des).toFixed(2);
+  document.getElementById("livraison-main-propre").checked = data.main_propre;
+  document.getElementById("livraison-main-propre-libelle").value = data.main_propre_libelle;
+}
+
+livraisonForm?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const frais = Math.round(parseFloat(document.getElementById("livraison-frais").value) * 100) / 100;
+  const seuilSaisi = document.getElementById("livraison-seuil").value.trim();
+  const seuil = seuilSaisi === "" ? null : Math.round(parseFloat(seuilSaisi) * 100) / 100;
+  const libelle = document.getElementById("livraison-main-propre-libelle").value.trim();
+  if (!Number.isFinite(frais) || frais < 0 || frais > 100) {
+    messageCarte("livraison-message", "Les frais de livraison doivent être compris entre 0 et 100 €.", false);
+    return;
+  }
+  if (seuil !== null && (!Number.isFinite(seuil) || seuil <= 0)) {
+    messageCarte("livraison-message", "Le montant de livraison offerte doit être positif (ou laissé vide).", false);
+    return;
+  }
+  if (libelle.length < 3) {
+    messageCarte("livraison-message", "Indiquez le nom affiché pour la remise en main propre.", false);
+    return;
+  }
+  const bouton = livraisonForm.querySelector("button[type='submit']");
+  bouton.disabled = true;
+  const { error } = await supabaseClient
+    .from("reglages_boutique")
+    .update({
+      livraison_frais: frais,
+      livraison_offerte_des: seuil,
+      main_propre: document.getElementById("livraison-main-propre").checked,
+      main_propre_libelle: libelle,
+      maj_le: new Date().toISOString(),
+    })
+    .eq("id", 1);
+  bouton.disabled = false;
+  if (error) {
+    console.error("Réglages de livraison non enregistrés :", error);
+    messageCarte("livraison-message", "L'enregistrement a échoué, merci de réessayer.", false);
+    return;
+  }
+  messageCarte("livraison-message", "Réglages enregistrés ✓ Ils s'appliquent tout de suite au panier et au paiement.", true);
+});
+
+/* ---------- Catégories (boutique, fiches, newsletter) ---------- */
+const listeCategoriesEl = document.getElementById("liste-categories");
+const categorieForm = document.getElementById("categorie-form");
+let categoriesAdmin = []; // [{ slug, nom, ordre }]
+
+/** Remplit la liste déroulante du formulaire produit (en gardant la valeur choisie). */
+function remplirSelectCategories(valeur) {
+  const select = document.getElementById("produit-categorie-input");
+  if (!select || !categoriesAdmin.length) return;
+  const choisie = valeur ?? select.value;
+  select.textContent = "";
+  for (const c of categoriesAdmin) select.add(new Option(c.nom, c.slug));
+  if (choisie && categoriesAdmin.some((c) => c.slug === choisie)) select.value = choisie;
+}
+
+async function chargerCategoriesAdmin() {
+  if (!listeCategoriesEl) return;
+  const { data, error } = await supabaseClient.from("categories").select("slug, nom, ordre").order("ordre").order("nom");
+  if (error) {
+    console.error("Catégories illisibles :", error);
+    listeCategoriesEl.innerHTML = `<p class="form-note" style="color:var(--danger);">Impossible de charger les catégories.</p>`;
+    return;
+  }
+  categoriesAdmin = data || [];
+  // Même liste pour les libellés affichés partout dans l'admin
+  CATEGORIES = Object.fromEntries(categoriesAdmin.map((c) => [c.slug, c.nom]));
+  remplirSelectCategories();
+  afficherCategoriesAdmin();
+}
+
+function afficherCategoriesAdmin() {
+  if (!categoriesAdmin.length) {
+    listeCategoriesEl.innerHTML = "<p>Aucune catégorie : ajoutez-en une pour pouvoir créer des produits.</p>";
+    return;
+  }
+  const nbProduits = (slug) => produitsAdmin.filter((p) => p.categorie === slug).length;
+  listeCategoriesEl.innerHTML = `
+    <div class="admin-table-wrap">
+      <table class="cart-table">
+        <thead><tr><th>Nom affiché</th><th>Ordre</th><th>Produits</th><th></th></tr></thead>
+        <tbody>
+          ${categoriesAdmin.map((c, i) => {
+            const slug = echapperHTML(c.slug);
+            const n = nbProduits(c.slug);
+            return `
+            <tr data-categorie="${slug}">
+              <td><label class="sr-only" for="cat-nom-${i}">Nom de la catégorie</label>
+                <input type="text" id="cat-nom-${i}" data-cat-nom maxlength="60" value="${echapperHTML(c.nom)}" style="width:100%; min-width:140px; padding:6px 8px;"></td>
+              <td><label class="sr-only" for="cat-ordre-${i}">Ordre d'affichage</label>
+                <input type="number" id="cat-ordre-${i}" data-cat-ordre min="0" max="1000" step="1" value="${Number(c.ordre)}" style="width:72px; padding:6px 8px;"></td>
+              <td>${n}</td>
+              <td class="admin-actions">
+                <button type="button" class="btn btn-outline btn-sm" data-cat-enregistrer>Enregistrer</button>
+                ${n ? "" : `<button type="button" class="btn btn-supprimer btn-sm" data-cat-supprimer>Supprimer</button>`}
+              </td>
+            </tr>`;
+          }).join("")}
+        </tbody>
+      </table>
+    </div>
+    <p class="form-note">L'ordre choisit la position du bouton dans la boutique (le plus petit en premier).</p>`;
+}
+
+listeCategoriesEl?.addEventListener("click", async (e) => {
+  const ligne = e.target.closest("[data-categorie]");
+  if (!ligne) return;
+  const slug = ligne.dataset.categorie;
+  const bouton = e.target.closest("button");
+  if (!bouton) return;
+
+  if (bouton.matches("[data-cat-enregistrer]")) {
+    const nom = ligne.querySelector("[data-cat-nom]").value.trim();
+    const ordre = parseInt(ligne.querySelector("[data-cat-ordre]").value, 10);
+    if (!nom) {
+      messageCarte("categorie-message", "Le nom de la catégorie ne peut pas être vide.", false);
+      return;
+    }
+    bouton.disabled = true;
+    const { error } = await supabaseClient
+      .from("categories")
+      .update({ nom, ordre: Number.isFinite(ordre) ? Math.min(1000, Math.max(0, ordre)) : 0 })
+      .eq("slug", slug);
+    bouton.disabled = false;
+    if (error) {
+      console.error("Catégorie non enregistrée :", error);
+      messageCarte("categorie-message", "L'enregistrement a échoué, merci de réessayer.", false);
+      return;
+    }
+    messageCarte("categorie-message", `Catégorie « ${nom} » enregistrée ✓`, true);
+    await chargerCategoriesAdmin();
+    afficherListeAdmin(produitsAdmin);
+  } else if (bouton.matches("[data-cat-supprimer]")) {
+    const c = categoriesAdmin.find((x) => x.slug === slug);
+    if (!confirm(`Supprimer la catégorie « ${c ? c.nom : slug} » ?`)) return;
+    bouton.disabled = true;
+    const { error } = await supabaseClient.from("categories").delete().eq("slug", slug);
+    if (error) {
+      bouton.disabled = false;
+      console.error("Catégorie non supprimée :", error);
+      messageCarte("categorie-message", error.code === "23503"
+        ? "Cette catégorie contient encore des produits : changez-les de catégorie avant de la supprimer."
+        : "La suppression a échoué, merci de réessayer.", false);
+      return;
+    }
+    messageCarte("categorie-message", "Catégorie supprimée ✓", true);
+    chargerCategoriesAdmin();
+  }
+});
+
+categorieForm?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const champ = document.getElementById("categorie-nom");
+  const nom = champ.value.trim();
+  const slug = genererSlug(nom).slice(0, 60).replace(/-$/, "");
+  if (!nom || !slug) {
+    messageCarte("categorie-message", "Indiquez un nom avec au moins une lettre ou un chiffre.", false);
+    return;
+  }
+  if (categoriesAdmin.some((c) => c.slug === slug)) {
+    messageCarte("categorie-message", "Une catégorie porte déjà ce nom.", false);
+    return;
+  }
+  const bouton = categorieForm.querySelector("button[type='submit']");
+  bouton.disabled = true;
+  const ordre = Math.min(1000, Math.max(0, ...categoriesAdmin.map((c) => Number(c.ordre) || 0)) + 1);
+  const { error } = await supabaseClient.from("categories").insert({ slug, nom, ordre });
+  bouton.disabled = false;
+  if (error) {
+    console.error("Catégorie non créée :", error);
+    messageCarte("categorie-message", error.code === "23505" ? "Une catégorie porte déjà ce nom." : "La création a échoué, merci de réessayer.", false);
+    return;
+  }
+  champ.value = "";
+  messageCarte("categorie-message", `Catégorie « ${nom} » ajoutée ✓ Elle apparaît dans la boutique dès qu'elle contient un produit.`, true);
+  chargerCategoriesAdmin();
+});
+
+/* ---------- Publication du site (fonction publier-site → workflow GitHub « Publier le site ») ---------- */
+const publicationEtatEl = document.getElementById("publication-etat");
+const publicationErreurEl = document.getElementById("publication-erreur");
+const boutonPublier = document.getElementById("btn-publier");
+let minuteurPublication = null;
+let etatPublicationEnCours = false;
+
+const heure = (d) => new Date(d).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+const jourEtHeure = (d) => {
+  const date = new Date(d);
+  const aujourdhui = date.toDateString() === new Date().toDateString();
+  return aujourdhui ? `aujourd'hui à ${heure(date)}` : `le ${date.toLocaleDateString("fr-FR")} à ${heure(date)}`;
+};
+
+async function lireErreurFonction(error, defaut) {
+  try {
+    const corps = await error?.context?.json?.();
+    if (corps?.erreur) return corps.erreur;
+  } catch (e) { /* message par défaut */ }
+  return defaut;
+}
+
+function afficherErreurPublication(texte) {
+  if (!publicationErreurEl) return;
+  publicationErreurEl.textContent = texte || "";
+  publicationErreurEl.style.display = texte ? "block" : "none";
+}
+
+async function chargerEtatPublication() {
+  if (!publicationEtatEl || etatPublicationEnCours) return;
+  etatPublicationEnCours = true;
+  clearTimeout(minuteurPublication);
+  try {
+    const { data, error } = await supabaseClient.functions.invoke("publier-site", { body: { action: "etat" } });
+    if (error) {
+      publicationEtatEl.textContent = "État de la publication indisponible pour le moment.";
+      afficherErreurPublication(await lireErreurFonction(error, ""));
+      return;
+    }
+    const pub = data.publication;
+    const suivi = data.suivi || {};
+    const enCours = pub && pub.statut !== "completed";
+    const lignes = [];
+    if (enCours) {
+      lignes.push(`Publication en cours (lancée à ${heure(pub.debut)}) : le site sera à jour dans une minute ou deux.`);
+    } else if (pub && pub.resultat === "success") {
+      lignes.push(`Dernière publication réussie ${jourEtHeure(pub.fin)}.`);
+    } else if (pub) {
+      lignes.push(`La dernière publication (${jourEtHeure(pub.fin)}) n'a pas abouti. Cliquez sur « Publier les changements » pour réessayer.`);
+    }
+    const modif = suivi.derniere_modif ? new Date(suivi.derniere_modif) : null;
+    const demande = suivi.derniere_demande ? new Date(suivi.derniere_demande) : null;
+    if (modif && (!demande || modif > demande)) {
+      const prevue = new Date(modif.getTime() + 10 * 60 * 1000);
+      lignes.push(`Vous avez fait des modifications depuis : publication automatique prévue vers ${heure(prevue)}.`);
+    } else if (!enCours && pub && pub.resultat === "success") {
+      lignes.push("Le site est à jour.");
+    }
+    publicationEtatEl.textContent = lignes.join(" ") || "Aucune publication pour le moment.";
+    afficherErreurPublication(suivi.derniere_erreur || "");
+    if (enCours) minuteurPublication = setTimeout(chargerEtatPublication, 15000);
+  } finally {
+    etatPublicationEnCours = false;
+  }
+}
+
+boutonPublier?.addEventListener("click", async () => {
+  boutonPublier.disabled = true;
+  boutonPublier.textContent = "Lancement…";
+  const { error } = await supabaseClient.functions.invoke("publier-site", { body: { action: "publier" } });
+  boutonPublier.disabled = false;
+  boutonPublier.textContent = "Publier les changements";
+  if (error) {
+    afficherErreurPublication(await lireErreurFonction(error, "La publication n'a pas pu être lancée, réessayez dans quelques minutes."));
+    return;
+  }
+  afficherErreurPublication("");
+  publicationEtatEl.textContent = "Publication lancée : le site sera à jour dans une minute ou deux.";
+  clearTimeout(minuteurPublication);
+  minuteurPublication = setTimeout(chargerEtatPublication, 8000); // le temps que GitHub démarre
 });

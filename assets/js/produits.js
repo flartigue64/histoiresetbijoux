@@ -8,7 +8,9 @@
  * Ne jamais mettre ici la clé "service_role" / "secret".
  *
  * Le chargement est asynchrone : les autres scripts utilisent quandPret()
- * pour tout ce qui a besoin de PRODUITS.
+ * pour tout ce qui a besoin de PRODUITS, CATEGORIES ou REGLAGES.
+ * CATEGORIES et REGLAGES viennent des tables categories et reglages_boutique (modifiables
+ * dans l'admin) ; les valeurs ci-dessous ne servent qu'en cas de panne.
  */
 
 const SUPABASE_URL = "https://ylqfehmmqsvmidycttfj.supabase.co";
@@ -17,16 +19,42 @@ const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_
 
 const COLONNES_PRODUITS = "id, nom, slug, categorie, prix, description, image_url, images, details, tag, favori, stock, created_at";
 
+// slug -> nom affiché, dans l'ordre choisi dans l'admin
+let CATEGORIES = { bijoux: "Bijoux", couronnes: "Couronnes de fleurs" };
+// Livraison : mêmes valeurs que celles lues par la fonction de paiement
+let REGLAGES = { livraison_frais: 4.9, livraison_offerte_des: 60, main_propre: true };
+
 let PRODUITS = [];
 let PRODUITS_ERREUR = false;
 let _produitsCharges = false;
 
+async function chargerCategoriesEtReglages() {
+  try {
+    const [cats, reglages] = await Promise.all([
+      supabaseClient.from("categories").select("slug, nom").order("ordre").order("nom"),
+      supabaseClient.from("reglages_boutique").select("livraison_frais, livraison_offerte_des, main_propre").eq("id", 1).maybeSingle(),
+    ]);
+    if (!cats.error && Array.isArray(cats.data) && cats.data.length) {
+      CATEGORIES = Object.fromEntries(cats.data.map((c) => [c.slug, c.nom]));
+    }
+    if (!reglages.error && reglages.data) {
+      REGLAGES = {
+        livraison_frais: Number(reglages.data.livraison_frais),
+        livraison_offerte_des: reglages.data.livraison_offerte_des === null ? null : Number(reglages.data.livraison_offerte_des),
+        main_propre: reglages.data.main_propre !== false,
+      };
+    }
+  } catch (e) {
+    console.warn("Catégories ou réglages indisponibles, valeurs par défaut utilisées :", e);
+  }
+}
+
 async function chargerProduits() {
   try {
-    const { data, error } = await supabaseClient
-      .from("produits")
-      .select(COLONNES_PRODUITS)
-      .order("nom", { ascending: true });
+    const [{ data, error }] = await Promise.all([
+      supabaseClient.from("produits").select(COLONNES_PRODUITS).order("nom", { ascending: true }),
+      chargerCategoriesEtReglages(),
+    ]);
 
     if (error) throw error;
     PRODUITS = Array.isArray(data) ? data : [];
