@@ -1,5 +1,5 @@
 /**
- * build-site.mjs — prépare le dossier public/ publié par GitLab Pages.
+ * build-site.mjs — prépare le dossier public/ publié par GitHub Pages (.github/workflows/pages.yml).
  *
  *  1. copie les pages HTML, assets/css, assets/js et assets/img (rien d'autre n'est publié) ;
  *  2. renseigne l'adresse du site dans 404.html (balise <base>) ;
@@ -10,7 +10,7 @@
  *  5. génère sitemap.xml (pages + pages produits) et robots.txt.
  *
  * Adresse du site : variable SITE_URL si définie (ex. nom de domaine personnalisé),
- * sinon CI_PAGES_URL fournie par GitLab. Lancement local : SITE_URL=http://localhost:5500 node scripts/build-site.mjs
+ * fournie par le workflow GitHub (adresse GitHub Pages ou variable SITE_URL du dépôt). Lancement local : SITE_URL=http://localhost:5500 node scripts/build-site.mjs
  * Aucune dépendance : Node 18+ suffit.
  */
 import { promises as fs } from "node:fs";
@@ -18,7 +18,7 @@ import path from "node:path";
 
 const RACINE = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const SORTIE = path.join(RACINE, "public");
-const BASE = (process.env.SITE_URL || process.env.CI_PAGES_URL || "").replace(/\/+$/, "");
+const BASE = (process.env.SITE_URL || "").replace(/\/+$/, "");
 // Remplacées par la table categories (modifiable dans l'admin) quand elle est lisible
 let CATEGORIES = { bijoux: "Bijoux", couronnes: "Couronnes de fleurs" };
 
@@ -206,6 +206,6 @@ if (BASE) {
   await genererPagesProduits(produits);
   await genererReferencement(produits);
 } else {
-  console.warn("Ni SITE_URL ni CI_PAGES_URL : pages produits et sitemap.xml non générés.");
+  console.warn("SITE_URL absente : pages produits et sitemap.xml non générés.");
 }
 console.log(`Site prêt dans ${path.relative(RACINE, SORTIE)}/ pour ${BASE || "(adresse inconnue)"}`);
