@@ -1,7 +1,7 @@
 # Histoire et bijoux
 
 Boutique en ligne de bijoux et couronnes de fleurs faits main (Pau).
-Site statique publié avec GitLab Pages, données dans Supabase, paiement par Stripe Checkout.
+Site statique publié avec GitHub Pages (https://flartigue64.github.io/histoiresetbijoux/), données dans Supabase, paiement par Stripe Checkout.
 
 ## Structure
 
@@ -15,6 +15,7 @@ Site statique publié avec GitLab Pages, données dans Supabase, paiement par St
 | `assets/js/panier.js` | Panier et parcours de paiement Stripe |
 | `assets/js/avis.js` | Dépôt d'un avis via le lien personnel de la cliente |
 | `assets/js/admin.js` | Espace de gestion : produits, stock, commandes, avis, messages, visites, sauvegardes |
+| `.github/workflows/pages.yml` | Publication automatique sur GitHub Pages (à chaque push sur `main` + chaque nuit) |
 | `scripts/build-site.mjs` | Prépare `public/` : copie du site, `sitemap.xml`, `robots.txt`, page 404 |
 | `supabase/functions/` | Fonctions Edge : `creer-paiement`, `verifier-paiement`, `stripe-webhook` |
 | `supabase/migrations/` | Historique des changements de la base |
@@ -55,8 +56,8 @@ Seuls les pages HTML, `assets/css`, `assets/js`, `sitemap.xml` et `robots.txt` s
 - **EmailJS > Account > Security** : limiter les origines autorisées à l'adresse du site.
 - **Supabase > Edge Functions > Secrets** : `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SITE_URL`.
 - **Stripe > Paramètres > E-mails clients** : activer l'envoi des reçus (la facture PDF y est jointe).
-- **GitLab > Build > Pipeline schedules** : créer une exécution quotidienne sur `main` pour que
-  le plan du site inclue les nouveaux produits.
+- **GitHub > Settings > Pages** : « Source » = **GitHub Actions** (une seule fois). Le site est ensuite
+  republié à chaque push sur `main` et chaque nuit (nouveaux produits dans le plan du site).
 - **Google Search Console** : ajouter le site, déposer le fichier de vérification `googleXXXX.html`
   à la racine du dépôt (il sera publié automatiquement), puis soumettre `sitemap.xml`.
 
