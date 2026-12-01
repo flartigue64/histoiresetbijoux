@@ -19,7 +19,8 @@ import path from "node:path";
 const RACINE = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const SORTIE = path.join(RACINE, "public");
 const BASE = (process.env.SITE_URL || process.env.CI_PAGES_URL || "").replace(/\/+$/, "");
-const CATEGORIES = { bijoux: "Bijoux", couronnes: "Couronnes de fleurs" };
+// Remplacées par la table categories (modifiable dans l'admin) quand elle est lisible
+let CATEGORIES = { bijoux: "Bijoux", couronnes: "Couronnes de fleurs" };
 
 const PAGES_PUBLIQUES = [
   { fichier: "index.html", priorite: "1.0", frequence: "weekly" },
@@ -62,6 +63,18 @@ async function lireProduits() {
   });
   if (!rep.ok) throw new Error(`Supabase a répondu ${rep.status}`);
   const produits = await rep.json();
+  try {
+    const repCat = await fetch(`${url}/rest/v1/categories?select=slug,nom&order=ordre`, {
+      headers: { apikey: cle },
+      signal: AbortSignal.timeout(15000),
+    });
+    if (repCat.ok) {
+      const cats = await repCat.json();
+      if (Array.isArray(cats) && cats.length) CATEGORIES = Object.fromEntries(cats.map((c) => [c.slug, c.nom]));
+    }
+  } catch (e) {
+    console.warn("Catégories non lues, noms par défaut utilisés :", e.message);
+  }
   return produits.filter((p) => /^[a-z0-9]+(-[a-z0-9]+)*$/.test(p.slug));
 }
 

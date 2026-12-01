@@ -57,6 +57,11 @@
         <h2>Écrivez-moi</h2>
         <hr class="divider">
         <form class="form-grid" id="contact-form">
+          <!-- Champ piège anti-robot : invisible pour les visiteurs, rempli seulement par les robots -->
+          <div aria-hidden="true" data-texte-fixe style="position:absolute; left:-10000px; width:1px; height:1px; overflow:hidden;">
+            <label for="site-web">Ne pas remplir ce champ</label>
+            <input type="text" id="site-web" name="site_web" tabindex="-1" autocomplete="off">
+          </div>
           <div class="field">
             <label for="nom">Nom</label>
             <input type="text" id="nom" name="nom" required maxlength="200" autocomplete="name" placeholder="Votre nom">

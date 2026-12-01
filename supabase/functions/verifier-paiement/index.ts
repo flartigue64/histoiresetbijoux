@@ -62,14 +62,15 @@ Deno.serve(async (req) => {
 
     // Envoi par le serveur (si configuré). Un échec n'empêche pas de confirmer le paiement :
     // le webhook Stripe réessaiera l'envoi.
+    // email_ok indique à la page s'il faut annoncer « e-mail de confirmation envoyé ».
     let envoiServeur: true | null = null;
     try {
       envoiServeur = await envoyerEmailsCommande(supabase, commandeId);
     } catch (e) {
       console.error("E-mails non envoyés depuis verifier-paiement :", e);
-      envoiServeur = true;
+      return json({ paye: true, envoyer_emails: false, email_ok: false });
     }
-    if (envoiServeur) return json({ paye: true, envoyer_emails: false });
+    if (envoiServeur) return json({ paye: true, envoyer_emails: false, email_ok: true });
 
     // Ancien fonctionnement : on « réserve » l'envoi de façon atomique, un seul appel peut gagner.
     const { data: commande, error: errCommande } = await supabase
@@ -80,7 +81,7 @@ Deno.serve(async (req) => {
       .select("id, nom_client, email_client, adresse, sous_total, livraison, remise, total, mode_livraison")
       .maybeSingle();
     if (errCommande) throw errCommande;
-    if (!commande) return json({ paye: true, envoyer_emails: false });
+    if (!commande) return json({ paye: true, envoyer_emails: false, email_ok: true }); // déjà envoyés
 
     const { data: lignes, error: errLignes } = await supabase
       .from("commande_lignes")

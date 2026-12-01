@@ -49,7 +49,7 @@ function resumer(texte, max = 155) {
 function appliquerReferencement(produit, avis) {
   const urlPage = document.body.dataset.slug
     ? location.href.split(/[?#]/)[0] // page fixe produit-<slug>.html générée à la publication
-    : new URL(`produit.html?id=${encodeURIComponent(produit.slug)}`, location.href).href;
+    : new URL(lienProduit(produit.slug), location.href).href; // adresse de la page fixe une fois publiée
   const photos = photosProduit(produit);
   const image = photos[0] || "";
   const description = resumer(

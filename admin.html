@@ -137,7 +137,7 @@
             <div class="field">
               <label for="produit-slug-input">Identifiant web (slug)</label>
               <input type="text" id="produit-slug-input" required maxlength="120" pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="Ex : collier-aurore">
-              <p class="form-note">Utilisé dans l'adresse de la fiche produit. Rempli automatiquement à partir du nom, modifiable si besoin (lettres minuscules sans accent, chiffres et tirets). Ne pas changer le slug d'un produit déjà en ligne : ça change son adresse.</p>
+              <p class="form-note" id="slug-aide">Utilisé dans l'adresse de la fiche produit. Rempli automatiquement à partir du nom, modifiable avant le premier enregistrement (lettres minuscules sans accent, chiffres et tirets). Il ne peut plus être changé ensuite : il relie la pièce à ses commandes, à ses avis et aux liens déjà partagés.</p>
             </div>
 
             <div class="field">
@@ -146,6 +146,7 @@
                 <option value="bijoux">Bijoux</option>
                 <option value="couronnes">Couronnes de fleurs</option>
               </select>
+              <p class="form-note">Pour ajouter ou renommer une catégorie : carte « Catégories » plus bas.</p>
             </div>
 
             <div class="field">
@@ -167,8 +168,8 @@
 
             <div class="field">
               <label for="produit-image-input">Photo du produit</label>
-              <input type="file" id="produit-image-input" accept="image/jpeg,image/png,image/webp,image/avif,image/gif">
-              <p class="form-note">JPG, PNG, WebP, AVIF ou GIF. La photo est automatiquement redimensionnée et allégée (format WebP) avant l'envoi. Lors d'une modification, laissez ce champ vide pour garder la photo actuelle.</p>
+              <input type="file" id="produit-image-input" accept="image/jpeg,image/png,image/webp,image/avif,image/gif,image/heic,image/heif,.heic,.heif">
+              <p class="form-note">JPG, PNG, WebP, AVIF, GIF ou HEIC (iPhone). La photo est automatiquement redimensionnée et allégée (format WebP) avant l'envoi. Lors d'une modification, laissez ce champ vide pour garder la photo actuelle.</p>
               <div id="image-preview-wrap" style="display:none; margin-top:10px;">
                 <img id="image-preview" alt="Aperçu de la photo du produit">
                 <button type="button" class="btn btn-outline btn-sm" id="btn-supprimer-image">Retirer la photo</button>
@@ -177,7 +178,7 @@
 
             <div class="field">
               <label for="produit-images-input">Photos supplémentaires (8 au maximum)</label>
-              <input type="file" id="produit-images-input" multiple accept="image/jpeg,image/png,image/webp,image/avif,image/gif">
+              <input type="file" id="produit-images-input" multiple accept="image/jpeg,image/png,image/webp,image/avif,image/gif,image/heic,image/heif,.heic,.heif">
               <p class="form-note">Pièce portée, autres angles, détails... Elles s'affichent en miniatures sous la photo principale de la fiche, avec zoom. Allégées automatiquement comme la photo principale.</p>
               <div class="images-supp" id="images-supp"></div>
             </div>
@@ -198,6 +199,7 @@
               <button type="button" class="btn btn-outline" id="btn-annuler-edition" style="display:none;">Annuler la modification</button>
             </div>
             <p class="form-note" id="produit-form-erreur" role="alert" style="display:none; color:#b3261e;"></p>
+            <p class="form-note" id="produit-form-succes" role="status" style="display:none; color:#2e6b3f;"></p>
           </form>
         </div>
 
@@ -312,6 +314,50 @@
           <div id="liste-codes" style="margin-top:24px;">
             <p>Chargement...</p>
           </div>
+        </div>
+
+        <div class="admin-card">
+          <h2>Livraison</h2>
+          <hr class="divider">
+          <p class="form-note">Ces réglages servent à la fois au panier du site et à la page de paiement Stripe : changez-les ici seulement.
+            Pensez à mettre à jour les textes qui les citent (CGV, page Panier) dans la carte « Textes du site ».</p>
+          <form class="form-grid" id="livraison-form">
+            <div class="field">
+              <label for="livraison-frais">Frais de livraison Colissimo (€)</label>
+              <input type="number" id="livraison-frais" required min="0" max="100" step="0.01">
+            </div>
+            <div class="field">
+              <label for="livraison-seuil">Livraison offerte dès (€ d'articles)</label>
+              <input type="number" id="livraison-seuil" min="1" max="100000" step="0.01" placeholder="Vide = jamais offerte">
+            </div>
+            <div class="field">
+              <label style="display:flex; gap:10px; align-items:center;">
+                <input type="checkbox" id="livraison-main-propre"> Proposer la remise en main propre gratuite
+              </label>
+            </div>
+            <div class="field">
+              <label for="livraison-main-propre-libelle">Nom affiché pour la remise en main propre</label>
+              <input type="text" id="livraison-main-propre-libelle" required minlength="3" maxlength="100">
+            </div>
+            <div class="form-actions-row">
+              <button type="submit" class="btn btn-primary btn-sm">Enregistrer la livraison</button>
+            </div>
+            <p class="form-note" id="livraison-message" role="status" style="display:none;"></p>
+          </form>
+        </div>
+
+        <div class="admin-card">
+          <h2>Catégories</h2>
+          <hr class="divider">
+          <p class="form-note">Les catégories s'affichent dans la boutique (boutons de filtre), sur les fiches et dans la newsletter.
+            Une catégorie qui contient encore des produits ne peut pas être supprimée.</p>
+          <div id="liste-categories"><p>Chargement...</p></div>
+          <form class="form-actions-row" id="categorie-form" style="flex-wrap:wrap; margin-top:16px;">
+            <label for="categorie-nom" class="sr-only">Nom de la nouvelle catégorie</label>
+            <input type="text" id="categorie-nom" required maxlength="60" placeholder="Nouvelle catégorie, ex : Barrettes" style="flex:1; min-width:200px; padding:9px 12px;">
+            <button type="submit" class="btn btn-outline btn-sm">Ajouter la catégorie</button>
+          </form>
+          <p class="form-note" id="categorie-message" role="status" style="display:none;"></p>
         </div>
 
         <div class="admin-card">

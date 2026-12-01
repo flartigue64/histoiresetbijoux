@@ -41,6 +41,13 @@ const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPAB
 
 type Produit = { nom: string; slug: string; prix: number; categorie: string; description: string | null; image: string | null };
 
+// Noms des catégories (table categories, modifiable dans l'admin), rechargés à chaque appel
+let NOMS_CATEGORIES = new Map<string, string>([["bijoux", "Bijoux"], ["couronnes", "Couronnes de fleurs"]]);
+async function chargerCategories() {
+  const { data, error } = await supabase.from("categories").select("slug, nom");
+  if (!error && data?.length) NOMS_CATEGORIES = new Map(data.map((c) => [String(c.slug), String(c.nom)]));
+}
+
 const esc = (s: unknown) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const euros = (n: unknown) => Number(n).toFixed(2).replace(".", ",") + " €";
@@ -90,7 +97,8 @@ function moisCourant() {
 function construireLettre(produits: Produit[], lienDesinscription: string, test = false) {
   const titre = `${test ? "[TEST] " : ""}Les nouveautés de l'atelier · ${moisCourant()}`;
   const cartes = produits.map((p) => {
-    const lien = `${SITE}/produit.html?id=${encodeURIComponent(p.slug)}`;
+    // Page fixe de la fiche (une pièce ajoutée depuis la dernière publication est redirigée par 404.html)
+    const lien = `${SITE}/produit-${encodeURIComponent(p.slug)}.html`;
     const img = p.image
       ? `<a href="${esc(lien)}"><img src="${esc(p.image)}" alt="${esc(p.nom)}" width="140" style="display:block;width:140px;height:140px;object-fit:cover;border-radius:6px;border:0;"></a>`
       : "";
@@ -98,7 +106,7 @@ function construireLettre(produits: Produit[], lienDesinscription: string, test 
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr>
 ${img ? `<td width="140" valign="top" style="padding-right:16px;">${img}</td>` : ""}
 <td valign="top" style="font-family:Georgia,serif;color:#24302a;">
-<div style="font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#8a7a5c;">${p.categorie === "couronnes" ? "Couronne de fleurs" : "Bijou"}</div>
+<div style="font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#8a7a5c;">${esc(NOMS_CATEGORIES.get(p.categorie) ?? "")}</div>
 <div style="font-size:19px;margin:4px 0 6px;"><a href="${esc(lien)}" style="color:#24302a;text-decoration:none;">${esc(p.nom)}</a></div>
 ${p.description ? `<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.5;color:#55605a;">${esc(p.description)}</div>` : ""}
 <div style="font-family:Arial,sans-serif;font-size:15px;margin-top:8px;"><strong>${euros(p.prix)}</strong> · <a href="${esc(lien)}" style="color:#8a6d2f;">Voir la pièce</a></div>
@@ -233,6 +241,7 @@ Deno.serve(async (req) => {
   try { corps = await req.json(); } catch { /* corps vide */ }
 
   try {
+    await chargerCategories();
     // 1) Planificateur
     const secret = req.headers.get("x-newsletter-secret");
     if (secret) {

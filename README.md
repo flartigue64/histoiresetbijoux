@@ -26,6 +26,14 @@ Seuls les pages HTML, `assets/css`, `assets/js`, `sitemap.xml` et `robots.txt` s
 
 - **Stock** : champ « Stock » dans l'admin (vide = réalisé à la commande). Il diminue
   automatiquement quand une commande est payée ; à 0 la pièce est « Épuisé ».
+- **Réservation** : pendant le paiement (30 minutes), les pièces du panier sont réservées : deux
+  clientes ne peuvent pas payer la même dernière pièce. Si cela arrive malgré tout (paiement très
+  tardif), la commande est marquée ⚠ « Stock insuffisant » dans l'admin.
+- **Livraison et catégories** : frais, seuil de livraison offerte et remise en main propre se règlent
+  dans la carte « Livraison » de l'admin (tables `reglages_boutique`), les catégories dans la carte
+  « Catégories » (table `categories`). Le panier et le paiement lisent les mêmes réglages.
+- **Identifiant web** : le slug d'un produit ne peut plus être modifié après sa création (il relie la
+  pièce aux commandes, aux avis et aux liens déjà partagés).
 - **Commandes** : dans l'admin, passer une commande à « Préparée » puis « Expédiée » (transporteur
   + numéro de suivi), puis « Prévenir la cliente par e-mail » : l'e-mail contient le suivi et le lien d'avis.
 - **Avis** : la cliente note ses pièces via son lien personnel ; l'avis apparaît après « Publier » dans l'admin.

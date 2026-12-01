@@ -8,28 +8,35 @@
  *   - lecture des VRAIS prix et du stock dans la table produits (le navigateur n'envoie aucun prix) ;
  *   - création de la commande (statut "en_attente") et de ses lignes ;
  *   - création de la session Stripe Checkout (avec facture PDF), puis renvoi de son URL.
- * Le stock est décompté par la base quand la commande passe à "payee" (trigger decompter_stock).
+ * Le stock est réservé pendant le paiement (fonction creer_commande_reservee de la base : deux
+ * clientes ne peuvent pas payer la même dernière pièce), puis décompté quand la commande passe
+ * à "payee" (trigger decompter_stock).
  *
  * Le navigateur n'a plus aucun droit d'écriture sur commandes / commande_lignes :
  * impossible d'ajouter des articles non payés à une commande.
  *
- * Livraison : la cliente choisit sur la page Stripe entre Colissimo (offert dès 60 € d'articles)
- * et la remise en main propre à Pau. Les codes promo créés dans Stripe sont acceptés.
+ * Livraison : la cliente choisit sur la page Stripe entre Colissimo et la remise en main propre.
+ * Frais, seuil de gratuité et main propre sont lus dans la table reglages_boutique (modifiables
+ * dans l'admin, et affichés par le panier à partir de la même table).
+ * Les codes promo créés dans Stripe sont acceptés.
  * Le mode choisi, les frais réels et la remise sont recopiés dans la commande après paiement.
  *
  * Secrets requis : STRIPE_SECRET_KEY, SITE_URL
  * (SUPABASE_URL et SUPABASE_SERVICE_ROLE_KEY sont fournis automatiquement.)
  */
 import Stripe from "npm:stripe@17";
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 
-// Réglages de livraison (montants en centimes)
-const FRAIS_LIVRAISON_CENTIMES = 490; // 4,90 € : Colissimo suivi
-const LIVRAISON_OFFERTE_DES_CENTIMES = 6000; // livraison offerte dès 60 € d'articles
-const PROPOSER_MAIN_PROPRE = true; // remise en main propre gratuite à Pau
+// Réglages de livraison par défaut (utilisés seulement si la table reglages_boutique est illisible)
+const REGLAGES_DEFAUT = {
+  livraison_frais: 4.9,
+  livraison_offerte_des: 60 as number | null,
+  main_propre: true,
+  main_propre_libelle: "Remise en main propre à Pau (sur rendez-vous)",
+};
 const MAX_ARTICLES_DIFFERENTS = 50;
 const MAX_QUANTITE = 99;
-const MAX_COMMANDES_EN_ATTENTE_PAR_EMAIL = 5; // sur 15 minutes (anti-abus)
+const MAX_TENTATIVES_PAR_EMAIL = 8; // commandes créées sur 15 minutes (anti-abus)
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -47,6 +54,29 @@ const texte = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const CODE_RE = /^[A-Z0-9_-]{3,30}$/;
+
+/** Réglages de livraison modifiables dans l'admin (valeurs par défaut si la table est illisible). */
+async function lireReglages(supabase: SupabaseClient) {
+  const { data, error } = await supabase
+    .from("reglages_boutique")
+    .select("livraison_frais, livraison_offerte_des, main_propre, main_propre_libelle")
+    .eq("id", 1)
+    .maybeSingle();
+  if (error || !data) {
+    console.error("Réglages illisibles, valeurs par défaut utilisées :", error);
+    return REGLAGES_DEFAUT;
+  }
+  return data;
+}
+
+/** Message affiché quand la quantité demandée n'est plus disponible. */
+function messageStock(nom: string, stock: number, disponible: number) {
+  if (stock <= 0) return `« ${nom} » est épuisé, merci de le retirer du panier.`;
+  if (disponible <= 0) {
+    return `« ${nom} » est en cours de paiement par une autre personne. Il sera de nouveau disponible dans une demi-heure si le paiement n'aboutit pas.`;
+  }
+  return `Il ne reste que ${disponible} exemplaire${disponible > 1 ? "s" : ""} disponible${disponible > 1 ? "s" : ""} de « ${nom} ».`;
+}
 
 /** Cherche un code promo utilisable. Renvoie le code Stripe, ou un message d'erreur. */
 async function trouverCodePromo(stripe: Stripe, code: string) {
@@ -136,15 +166,16 @@ Deno.serve(async (req) => {
       { auth: { persistSession: false } },
     );
 
-    // 3) Anti-abus : nombre de commandes en attente récentes pour cet e-mail
+    // 3) Anti-abus : nombre de tentatives récentes pour cet e-mail
+    // (une nouvelle tentative annule la précédente : on compte donc aussi les annulées)
     const depuis = new Date(Date.now() - 15 * 60 * 1000).toISOString();
     const { count } = await supabase
       .from("commandes")
       .select("id", { count: "exact", head: true })
       .eq("email_client", email)
-      .eq("statut", "en_attente")
+      .in("statut", ["en_attente", "annulee"])
       .gte("created_at", depuis);
-    if ((count ?? 0) >= MAX_COMMANDES_EN_ATTENTE_PAR_EMAIL) {
+    if ((count ?? 0) >= MAX_TENTATIVES_PAR_EMAIL) {
       return json({ erreur: "Trop de tentatives, merci de réessayer dans quelques minutes." }, 429);
     }
 
@@ -165,12 +196,7 @@ Deno.serve(async (req) => {
       const p = parSlug.get(slug);
       if (!p) return json({ erreur: "Un produit de votre panier n'est plus disponible" }, 409);
       if (p.stock !== null && p.stock !== undefined && quantite > Number(p.stock)) {
-        const reste = Number(p.stock);
-        return json({
-          erreur: reste <= 0
-            ? `« ${p.nom} » est épuisé, merci de le retirer du panier.`
-            : `Il ne reste que ${reste} exemplaire${reste > 1 ? "s" : ""} de « ${p.nom} ».`,
-        }, 409);
+        return json({ erreur: messageStock(String(p.nom), Number(p.stock), Number(p.stock)) }, 409);
       }
       const prixCentimes = Math.round(Number(p.prix) * 100);
       if (!Number.isFinite(prixCentimes) || prixCentimes <= 0) {
@@ -192,7 +218,13 @@ Deno.serve(async (req) => {
       });
     }
 
-    const fraisLivraison = sousTotalCentimes >= LIVRAISON_OFFERTE_DES_CENTIMES ? 0 : FRAIS_LIVRAISON_CENTIMES;
+    const reglages = await lireReglages(supabase);
+    const seuilCentimes = reglages.livraison_offerte_des === null
+      ? null
+      : Math.round(Number(reglages.livraison_offerte_des) * 100);
+    const fraisLivraison = seuilCentimes !== null && sousTotalCentimes >= seuilCentimes
+      ? 0
+      : Math.round(Number(reglages.livraison_frais) * 100);
 
     // Code promo saisi dans le panier (facultatif)
     let promoId: string | null = null;
@@ -209,30 +241,29 @@ Deno.serve(async (req) => {
       promoId = resultat.promo.id;
     }
 
-    // 5) Enregistrement de la commande et de ses lignes
+    // 5) Enregistrement de la commande et de ses lignes, avec réservation du stock
     // (livraison et total provisoires : mis à jour après paiement selon le choix fait sur Stripe)
-    const { data: commande, error: errCommande } = await supabase
-      .from("commandes")
-      .insert({
+    const { data: reservation, error: errReservation } = await supabase.rpc("creer_commande_reservee", {
+      p_commande: {
         nom_client: nom,
         email_client: email,
         adresse,
         sous_total: sousTotalCentimes / 100,
         livraison: fraisLivraison / 100,
         total: (sousTotalCentimes + fraisLivraison) / 100,
-        statut: "en_attente",
-      })
-      .select("id")
-      .single();
-    if (errCommande || !commande) throw errCommande ?? new Error("Commande non créée");
-
-    const { error: errLignes } = await supabase
-      .from("commande_lignes")
-      .insert(lignes.map((l) => ({ ...l, commande_id: commande.id })));
-    if (errLignes) {
-      await supabase.from("commandes").delete().eq("id", commande.id);
-      throw errLignes;
+      },
+      p_lignes: lignes,
+    });
+    if (errReservation || !reservation) throw errReservation ?? new Error("Commande non créée");
+    if (reservation.erreur === "stock") {
+      return json({
+        erreur: messageStock(String(reservation.nom), Number(reservation.stock), Number(reservation.disponible)),
+      }, 409);
     }
+    if (reservation.erreur || !reservation.commande_id) {
+      return json({ erreur: "Un produit de votre panier n'est plus disponible" }, 409);
+    }
+    const commande = { id: String(reservation.commande_id) };
 
     // 6) Session Stripe Checkout (valable 30 minutes)
     let session: Stripe.Checkout.Session;
@@ -256,12 +287,12 @@ Deno.serve(async (req) => {
               },
             },
           },
-          ...(PROPOSER_MAIN_PROPRE
+          ...(reglages.main_propre
             ? [{
               shipping_rate_data: {
                 type: "fixed_amount" as const,
                 fixed_amount: { amount: 0, currency: "eur" },
-                display_name: "Remise en main propre à Pau (sur rendez-vous)",
+                display_name: String(reglages.main_propre_libelle).slice(0, 100),
               },
             }]
             : []),

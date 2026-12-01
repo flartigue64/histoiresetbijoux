@@ -13,7 +13,6 @@
 
 const PANIER_KEY = "atelier_panier";
 const QUANTITE_MAX = 99; // même limite que côté serveur (fonction creer-paiement)
-const CATEGORIES = { bijoux: "Bijoux", couronnes: "Couronnes de fleurs" };
 
 /* ---------- Sécurité : échappement des données avant insertion dans le HTML ---------- */
 function echapperHTML(valeur) {
@@ -186,6 +185,21 @@ function initBoutique() {
   const grid = document.getElementById("product-grid");
   if (!grid) return;
 
+  // Boutons de catégories : ceux de la base (l'admin peut en ajouter)
+  const zoneFiltres = document.querySelector(".filters");
+  if (zoneFiltres) {
+    zoneFiltres.querySelectorAll(".filter-btn:not([data-filter='tout'])").forEach((b) => b.remove());
+    // Seules les catégories qui contiennent des pièces (toutes si le catalogue n'a pas chargé)
+    const utilisees = Object.entries(CATEGORIES).filter(([slug]) => !PRODUITS.length || PRODUITS.some((p) => p.categorie === slug));
+    for (const [slug, nom] of utilisees) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "filter-btn";
+      b.dataset.filter = slug;
+      b.textContent = nom;
+      zoneFiltres.appendChild(b);
+    }
+  }
   const filtres = document.querySelectorAll(".filter-btn");
   const params = new URLSearchParams(window.location.search);
   let catInitiale = params.get("categorie") || "tout";
@@ -239,7 +253,7 @@ function initBoutique() {
   filtres.forEach((btn) => {
     btn.addEventListener("click", () => {
       appliquerFiltre(btn.dataset.filter);
-      const url = btn.dataset.filter === "tout" ? "boutique.html" : `boutique.html?categorie=${btn.dataset.filter}`;
+      const url = btn.dataset.filter === "tout" ? "boutique.html" : `boutique.html?categorie=${encodeURIComponent(btn.dataset.filter)}`;
       history.replaceState(null, "", url);
     });
   });
@@ -296,6 +310,14 @@ function initContact() {
     if (succes) succes.style.display = "none";
     if (erreurEl) erreurEl.style.display = "none";
 
+    // Champ piège rempli : c'est un robot. On fait comme si tout allait bien, sans rien enregistrer.
+    const piege = document.getElementById("site-web");
+    if (piege && piege.value) {
+      if (succes) succes.style.display = "block";
+      form.reset();
+      return;
+    }
+
     const donnees = {
       nom: document.getElementById("nom").value.trim(),
       email: document.getElementById("email").value.trim(),
@@ -344,7 +366,9 @@ function initContact() {
     if (error) {
       console.error("Erreur d'envoi du message :", error);
       if (erreurEl) {
-        erreurEl.textContent = "Le message n'a pas pu être envoyé, merci de vérifier les champs et de réessayer.";
+        erreurEl.textContent = String(error.message || "").includes("Trop de messages")
+          ? "Vous avez envoyé plusieurs messages en peu de temps : merci de réessayer un peu plus tard."
+          : "Le message n'a pas pu être envoyé, merci de vérifier les champs et de réessayer.";
         erreurEl.style.display = "block";
       }
       return;
