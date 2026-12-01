@@ -126,6 +126,20 @@
           <button type="button" class="btn btn-outline btn-sm" id="btn-logout">Se déconnecter</button>
         </div>
 
+        <div class="admin-card" id="publication-carte">
+          <h2>Publication du site</h2>
+          <hr class="divider">
+          <p class="form-note">La boutique, les fiches et le panier montrent toujours vos dernières modifications.
+            Les pages lues par Google et par les aperçus de partage (Facebook, WhatsApp, Pinterest) sont, elles,
+            republiées automatiquement environ 10 minutes après votre dernière modification d'un produit ou d'une catégorie,
+            et chaque nuit. Pressée ? Cliquez sur « Publier les changements ».</p>
+          <p id="publication-etat" aria-live="polite">Vérification de l'état de la publication…</p>
+          <p class="form-note" id="publication-erreur" style="display:none; color:var(--danger);"></p>
+          <div class="admin-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-publier">Publier les changements</button>
+          </div>
+        </div>
+
         <div class="admin-card">
           <h2 id="form-titre">Ajouter un produit</h2>
           <hr class="divider">

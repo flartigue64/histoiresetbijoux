@@ -429,6 +429,7 @@ async function chargerListeAdmin() {
   produitsAdmin = data || [];
   afficherListeAdmin(produitsAdmin);
   if (categoriesAdmin.length) afficherCategoriesAdmin(); // nombre de produits par catégorie
+  chargerEtatPublication();
 }
 
 function afficherListeAdmin(produits) {
@@ -1616,4 +1617,86 @@ categorieForm?.addEventListener("submit", async (e) => {
   champ.value = "";
   messageCarte("categorie-message", `Catégorie « ${nom} » ajoutée ✓ Elle apparaît dans la boutique dès qu'elle contient un produit.`, true);
   chargerCategoriesAdmin();
+});
+
+/* ---------- Publication du site (fonction publier-site → workflow GitHub « Publier le site ») ---------- */
+const publicationEtatEl = document.getElementById("publication-etat");
+const publicationErreurEl = document.getElementById("publication-erreur");
+const boutonPublier = document.getElementById("btn-publier");
+let minuteurPublication = null;
+let etatPublicationEnCours = false;
+
+const heure = (d) => new Date(d).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+const jourEtHeure = (d) => {
+  const date = new Date(d);
+  const aujourdhui = date.toDateString() === new Date().toDateString();
+  return aujourdhui ? `aujourd'hui à ${heure(date)}` : `le ${date.toLocaleDateString("fr-FR")} à ${heure(date)}`;
+};
+
+async function lireErreurFonction(error, defaut) {
+  try {
+    const corps = await error?.context?.json?.();
+    if (corps?.erreur) return corps.erreur;
+  } catch (e) { /* message par défaut */ }
+  return defaut;
+}
+
+function afficherErreurPublication(texte) {
+  if (!publicationErreurEl) return;
+  publicationErreurEl.textContent = texte || "";
+  publicationErreurEl.style.display = texte ? "block" : "none";
+}
+
+async function chargerEtatPublication() {
+  if (!publicationEtatEl || etatPublicationEnCours) return;
+  etatPublicationEnCours = true;
+  clearTimeout(minuteurPublication);
+  try {
+    const { data, error } = await supabaseClient.functions.invoke("publier-site", { body: { action: "etat" } });
+    if (error) {
+      publicationEtatEl.textContent = "État de la publication indisponible pour le moment.";
+      afficherErreurPublication(await lireErreurFonction(error, ""));
+      return;
+    }
+    const pub = data.publication;
+    const suivi = data.suivi || {};
+    const enCours = pub && pub.statut !== "completed";
+    const lignes = [];
+    if (enCours) {
+      lignes.push(`Publication en cours (lancée à ${heure(pub.debut)}) : le site sera à jour dans une minute ou deux.`);
+    } else if (pub && pub.resultat === "success") {
+      lignes.push(`Dernière publication réussie ${jourEtHeure(pub.fin)}.`);
+    } else if (pub) {
+      lignes.push(`La dernière publication (${jourEtHeure(pub.fin)}) n'a pas abouti. Cliquez sur « Publier les changements » pour réessayer.`);
+    }
+    const modif = suivi.derniere_modif ? new Date(suivi.derniere_modif) : null;
+    const demande = suivi.derniere_demande ? new Date(suivi.derniere_demande) : null;
+    if (modif && (!demande || modif > demande)) {
+      const prevue = new Date(modif.getTime() + 10 * 60 * 1000);
+      lignes.push(`Vous avez fait des modifications depuis : publication automatique prévue vers ${heure(prevue)}.`);
+    } else if (!enCours && pub && pub.resultat === "success") {
+      lignes.push("Le site est à jour.");
+    }
+    publicationEtatEl.textContent = lignes.join(" ") || "Aucune publication pour le moment.";
+    afficherErreurPublication(suivi.derniere_erreur || "");
+    if (enCours) minuteurPublication = setTimeout(chargerEtatPublication, 15000);
+  } finally {
+    etatPublicationEnCours = false;
+  }
+}
+
+boutonPublier?.addEventListener("click", async () => {
+  boutonPublier.disabled = true;
+  boutonPublier.textContent = "Lancement…";
+  const { error } = await supabaseClient.functions.invoke("publier-site", { body: { action: "publier" } });
+  boutonPublier.disabled = false;
+  boutonPublier.textContent = "Publier les changements";
+  if (error) {
+    afficherErreurPublication(await lireErreurFonction(error, "La publication n'a pas pu être lancée, réessayez dans quelques minutes."));
+    return;
+  }
+  afficherErreurPublication("");
+  publicationEtatEl.textContent = "Publication lancée : le site sera à jour dans une minute ou deux.";
+  clearTimeout(minuteurPublication);
+  minuteurPublication = setTimeout(chargerEtatPublication, 8000); // le temps que GitHub démarre
 });

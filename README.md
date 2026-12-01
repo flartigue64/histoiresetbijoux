@@ -17,7 +17,7 @@ Site statique publié avec GitHub Pages (https://flartigue64.github.io/histoires
 | `assets/js/admin.js` | Espace de gestion : produits, stock, commandes, avis, messages, visites, sauvegardes |
 | `.github/workflows/pages.yml` | Publication automatique sur GitHub Pages (à chaque push sur `main` + chaque nuit) |
 | `scripts/build-site.mjs` | Prépare `public/` : copie du site, `sitemap.xml`, `robots.txt`, page 404 |
-| `supabase/functions/` | Fonctions Edge : `creer-paiement`, `verifier-paiement`, `stripe-webhook`, `rembourser-commande`, `notifier-message`, `gerer-coupons`, `newsletter-mensuelle` |
+| `supabase/functions/` | Fonctions Edge : `creer-paiement`, `verifier-paiement`, `stripe-webhook`, `rembourser-commande`, `publier-site`, `notifier-message`, `gerer-coupons`, `newsletter-mensuelle` |
 | `supabase/migrations/` | Historique des changements de la base |
 | `assets/doc/` | Guides internes (non publiés sur le site) |
 
@@ -39,6 +39,11 @@ Seuls les pages HTML, `assets/css`, `assets/js`, `sitemap.xml` et `robots.txt` s
   (fonction `notifier-message`) ; « Répondre » répond directement à la personne.
 - **Commandes** : dans l'admin, passer une commande à « Préparée » puis « Expédiée » (transporteur
   + numéro de suivi), puis « Prévenir la cliente par e-mail » : l'e-mail contient le suivi et le lien d'avis.
+- **Publication** : les pages fixes `produit-….html` et `sitemap.xml` (lues par Google et les aperçus
+  de partage) sont republiées automatiquement environ 10 minutes après la dernière modification d'un
+  produit ou d'une catégorie (table `publication_site`, tâche `publication-automatique`, fonction
+  `publier-site` qui lance le workflow GitHub « Publier le site »), chaque nuit, et à la demande avec le
+  bouton « Publier les changements » de l'admin.
 - **Remboursements** : bouton « Annuler et rembourser » dans la commande (fonction
   `rembourser-commande`), ou remboursement fait directement dans Stripe (événement `charge.refunded`
   reçu par `stripe-webhook`). Remboursement complet : statut « Remboursée », e-mail à la cliente, et
@@ -72,14 +77,18 @@ Seuls les pages HTML, `assets/css`, `assets/js`, `sitemap.xml` et `robots.txt` s
 - **EmailJS > Account > Security** : cocher « Use Private Key » (les e-mails partent uniquement du
   serveur, le site n'envoie plus rien lui-même) et limiter les origines autorisées à l'adresse du site.
 - **Supabase > Edge Functions > Secrets** : `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SITE_URL`,
-  `EMAILJS_PRIVATE_KEY` (envoi des e-mails par le serveur) et `EMAIL_ATELIER` (adresse qui reçoit
-  les commandes et les alertes de nouveaux messages).
+  `EMAILJS_PRIVATE_KEY` (envoi des e-mails par le serveur), `EMAIL_ATELIER` (adresse qui reçoit
+  les commandes et les alertes de nouveaux messages) et `GITHUB_TOKEN_PUBLICATION`.
 - **Stripe > Développeurs > Webhooks** (à faire en mode test ET en mode réel) : adresse
   `https://ylqfehmmqsvmidycttfj.supabase.co/functions/v1/stripe-webhook`, événements
   `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
   `checkout.session.expired` et `charge.refunded` ; sa clé de signature (`whsec_...`) va dans
   le secret `STRIPE_WEBHOOK_SECRET`.
 - **Stripe > Paramètres > E-mails clients** : activer l'envoi des reçus (la facture PDF y est jointe).
+- **Clé GitHub de publication** : GitHub > Settings > Developer settings > Fine-grained tokens, limitée
+  au dépôt `histoiresetbijoux`, permission « Actions : Read and write », dans le secret Supabase
+  `GITHUB_TOKEN_PUBLICATION`. Elle expire (1 an) : l'admin affiche « clé GitHub expirée » ; en créer une
+  nouvelle et remplacer le secret.
 - **GitHub > Settings > Pages** : « Source » = **GitHub Actions** (une seule fois). Le site est ensuite
   republié à chaque push sur `main` et chaque nuit (nouveaux produits dans le plan du site).
 - **Google Search Console** : ajouter le site, déposer le fichier de vérification `googleXXXX.html`
