@@ -16,7 +16,7 @@ Site statique publié avec GitLab Pages, données dans Supabase, paiement par St
 | `assets/js/avis.js` | Dépôt d'un avis via le lien personnel de la cliente |
 | `assets/js/admin.js` | Espace de gestion : produits, stock, commandes, avis, messages, visites, sauvegardes |
 | `scripts/build-site.mjs` | Prépare `public/` : copie du site, `sitemap.xml`, `robots.txt`, page 404 |
-| `supabase/functions/` | Fonctions Edge : `creer-paiement`, `verifier-paiement`, `stripe-webhook` |
+| `supabase/functions/` | Fonctions Edge : `creer-paiement`, `verifier-paiement`, `stripe-webhook`, `rembourser-commande`, `notifier-message`, `gerer-coupons`, `newsletter-mensuelle` |
 | `supabase/migrations/` | Historique des changements de la base |
 | `assets/doc/` | Guides internes (non publiés sur le site) |
 
@@ -38,6 +38,12 @@ Seuls les pages HTML, `assets/css`, `assets/js`, `sitemap.xml` et `robots.txt` s
   (fonction `notifier-message`) ; « Répondre » répond directement à la personne.
 - **Commandes** : dans l'admin, passer une commande à « Préparée » puis « Expédiée » (transporteur
   + numéro de suivi), puis « Prévenir la cliente par e-mail » : l'e-mail contient le suivi et le lien d'avis.
+- **Remboursements** : bouton « Annuler et rembourser » dans la commande (fonction
+  `rembourser-commande`), ou remboursement fait directement dans Stripe (événement `charge.refunded`
+  reçu par `stripe-webhook`). Remboursement complet : statut « Remboursée », e-mail à la cliente, et
+  pièces remises en vente si la commande n'était pas expédiée (sinon bouton « Remettre en stock » à
+  réception du retour). Remboursement partiel : montant affiché, statut inchangé, e-mail à la cliente.
+  Les commandes remboursées ne sont jamais supprimées (comptabilité).
 - **Avis** : la cliente note ses pièces via son lien personnel ; l'avis apparaît après « Publier » dans l'admin.
 - **Factures** : Stripe génère une facture PDF pour chaque paiement.
 - **Statistiques** : pages vues, pièces les plus consultées et provenance, sans cookie ni adresse IP.
@@ -67,6 +73,11 @@ Seuls les pages HTML, `assets/css`, `assets/js`, `sitemap.xml` et `robots.txt` s
 - **Supabase > Edge Functions > Secrets** : `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SITE_URL`,
   `EMAILJS_PRIVATE_KEY` (envoi des e-mails par le serveur) et `EMAIL_ATELIER` (adresse qui reçoit
   les commandes et les alertes de nouveaux messages).
+- **Stripe > Développeurs > Webhooks** (à faire en mode test ET en mode réel) : adresse
+  `https://ylqfehmmqsvmidycttfj.supabase.co/functions/v1/stripe-webhook`, événements
+  `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+  `checkout.session.expired` et `charge.refunded` ; sa clé de signature (`whsec_...`) va dans
+  le secret `STRIPE_WEBHOOK_SECRET`.
 - **Stripe > Paramètres > E-mails clients** : activer l'envoi des reçus (la facture PDF y est jointe).
 - **GitLab > Build > Pipeline schedules** : créer une exécution quotidienne sur `main` pour que
   le plan du site inclue les nouveaux produits.

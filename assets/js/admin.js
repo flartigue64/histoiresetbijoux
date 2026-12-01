@@ -737,11 +737,13 @@ const LIBELLES_STATUT = {
   expediee: "Expédiée",
   annulee: "Annulée",
   expiree: "Expirée",
+  remboursee: "Remboursée",
 };
 const FILTRES_COMMANDES = {
   a_traiter: ["payee", "preparee"],
   expediees: ["expediee"],
   payees: ["payee", "preparee", "expediee"],
+  remboursees: ["remboursee"],
   toutes: null,
 };
 let commandesAdmin = [];
@@ -780,7 +782,7 @@ async function chargerCommandes() {
   if (!listeCommandesEl) return;
   const { data, error } = await supabaseClient
     .from("commandes")
-    .select("id, created_at, nom_client, email_client, adresse, livraison, remise, mode_livraison, total, statut, paye_le, transporteur, numero_suivi, expedie_le, avis_token, alerte_stock, commande_lignes(nom_produit, quantite, prix_unitaire)")
+    .select("id, created_at, nom_client, email_client, adresse, livraison, remise, mode_livraison, total, statut, paye_le, transporteur, numero_suivi, expedie_le, avis_token, alerte_stock, rembourse, rembourse_le, stock_remis, commande_lignes(nom_produit, quantite, prix_unitaire)")
     .order("created_at", { ascending: false })
     .limit(500);
   if (error) {
@@ -815,7 +817,8 @@ function afficherCommandes() {
         ${echapperHTML(c.nom_client)} — ${formaterPrix(c.total)} —
         <span class="admin-statut admin-statut-${echapperHTML(c.statut)}">${echapperHTML(LIBELLES_STATUT[c.statut] || c.statut)}</span>
       </summary>
-      ${c.alerte_stock ? `<p class="form-note" style="color:var(--danger); font-weight:600;">⚠ Stock insuffisant au moment du paiement : une pièce de cette commande était déjà vendue. Proposez à la cliente de la refaire sur commande, ou remboursez-la depuis Stripe.</p>` : ""}
+      ${c.alerte_stock ? `<p class="form-note" style="color:var(--danger); font-weight:600;">⚠ Stock insuffisant au moment du paiement : une pièce de cette commande était déjà vendue. Proposez à la cliente de la refaire sur commande, ou remboursez-la avec le bouton « Annuler et rembourser ».</p>` : ""}
+      ${blocRemboursement(c)}
       <p><strong>E-mail :</strong> ${echapperHTML(c.email_client)}</p>
       <p><strong>Adresse :</strong><br>${echapperHTML(c.adresse).replace(/\n/g, "<br>")}</p>
       <p><strong>Livraison :</strong> ${echapperHTML(c.mode_livraison || "—")} (${formaterPrix(c.livraison)})${Number(c.remise) > 0 ? ` — <strong>Code promo :</strong> −${formaterPrix(c.remise)}` : ""}</p>
@@ -847,14 +850,22 @@ function afficherCommandes() {
         <button type="button" class="btn btn-primary btn-sm" data-enregistrer-suivi="${id}">Enregistrer</button>
         ${c.statut === "expediee" ? `<a class="btn btn-outline btn-sm" href="${echapperHTML(mailtoExpedition(c))}">Prévenir la cliente par e-mail</a>` : ""}
         <button type="button" class="btn btn-outline btn-sm" data-copier-avis="${id}">Copier le lien d'avis</button>
+        <button type="button" class="btn btn-outline btn-sm btn-danger-outline" data-rembourser="${id}">Annuler et rembourser</button>
       </div>
       <p class="form-note" data-message-suivi style="display:none;"></p>` : ""}
+      <p class="form-note" data-message-remboursement style="display:none;"></p>
       <p class="form-note">Référence : ${id}</p>
     </details>`;
   }).join("");
 
   listeCommandesEl.querySelectorAll("[data-enregistrer-suivi]").forEach((btn) => {
     btn.addEventListener("click", () => enregistrerSuivi(btn.dataset.enregistrerSuivi, btn));
+  });
+  listeCommandesEl.querySelectorAll("[data-rembourser]").forEach((btn) => {
+    btn.addEventListener("click", () => rembourserCommande(btn.dataset.rembourser, btn));
+  });
+  listeCommandesEl.querySelectorAll("[data-remettre-stock]").forEach((btn) => {
+    btn.addEventListener("click", () => remettreEnStock(btn.dataset.remettreStock, btn));
   });
   listeCommandesEl.querySelectorAll("[data-copier-avis]").forEach((btn) => {
     btn.addEventListener("click", async () => {
@@ -868,6 +879,86 @@ function afficherCommandes() {
       }
     });
   });
+}
+
+/* ---------- Commandes : remboursements ---------- */
+function blocRemboursement(c) {
+  const id = echapperHTML(c.id);
+  const montant = Number(c.rembourse) || 0;
+  let html = "";
+  if (montant > 0) {
+    const quand = c.rembourse_le ? ` le ${new Date(c.rembourse_le).toLocaleDateString("fr-FR")}` : "";
+    const partiel = c.statut !== "remboursee";
+    html += `<p class="form-note" style="font-weight:600;">${partiel ? "Remboursé partiellement" : "Remboursée"} : ${formaterPrix(montant)}${quand}.</p>`;
+  }
+  if (c.statut === "remboursee") {
+    html += c.stock_remis
+      ? `<p class="form-note">Les pièces ont été remises en stock ✓</p>`
+      : `<p class="form-note">Les pièces n'ont pas été remises en stock (commande déjà expédiée, ou pièce déjà vendue). Quand vous récupérez la pièce en bon état, cliquez sur le bouton ci-dessous.</p>
+         <div class="admin-actions"><button type="button" class="btn btn-outline btn-sm" data-remettre-stock="${id}">Remettre en stock</button></div>`;
+  }
+  return html;
+}
+
+function messageCommande(id, texte, ok) {
+  const bloc = listeCommandesEl.querySelector(`[data-commande="${CSS.escape(id)}"]`);
+  if (!bloc) return;
+  bloc.open = true;
+  const msg = bloc.querySelector("[data-message-remboursement]");
+  if (!msg) return;
+  msg.textContent = texte;
+  msg.style.color = ok ? "var(--success)" : "var(--danger)";
+  msg.style.display = "block";
+}
+
+async function rembourserCommande(id, bouton) {
+  const c = commandesAdmin.find((x) => x.id === id);
+  if (!c) return;
+  const reste = Math.round((Number(c.total) - (Number(c.rembourse) || 0)) * 100) / 100;
+  const etape = c.statut === "expediee"
+    ? "\n\nCette commande est déjà expédiée : les pièces ne seront pas remises en stock automatiquement (bouton « Remettre en stock » à réception du retour)."
+    : "\n\nLes pièces seront remises en vente automatiquement.";
+  if (!confirm(`Rembourser ${formaterPrix(reste)} à ${c.nom_client} et annuler la commande ?\n\nLa cliente recevra un e-mail de confirmation. Cette action ne peut pas être annulée.${etape}`)) return;
+
+  bouton.disabled = true;
+  bouton.textContent = "Remboursement en cours…";
+  const { data, error } = await supabaseClient.functions.invoke("rembourser-commande", { body: { id } });
+  if (error || !data?.rembourse) {
+    let texte = "Le remboursement n'a pas pu être fait. Réessayez, ou remboursez depuis Stripe.";
+    try {
+      const corps = await error?.context?.json?.();
+      if (corps?.erreur) texte = corps.erreur;
+    } catch (e) { /* message par défaut */ }
+    bouton.disabled = false;
+    bouton.textContent = "Annuler et rembourser";
+    messageCommande(id, texte, false);
+    return;
+  }
+  commandesGardeesVisibles.add(id);
+  await chargerCommandes();
+  if (typeof chargerListeAdmin === "function") chargerListeAdmin();
+  const morceaux = ["Commande remboursée."];
+  if (data.stock_remis) morceaux.push("Les pièces sont de nouveau en vente.");
+  morceaux.push(data.email === false
+    ? "Attention : l'e-mail à la cliente n'est pas parti, prévenez-la vous-même."
+    : "La cliente a reçu un e-mail de confirmation.");
+  messageCommande(id, morceaux.join(" "), data.email !== false);
+}
+
+async function remettreEnStock(id, bouton) {
+  if (!confirm("Remettre les pièces de cette commande en stock ? Elles redeviendront disponibles à la vente.")) return;
+  bouton.disabled = true;
+  const { error } = await supabaseClient.rpc("remettre_stock_commande", { p_commande: id });
+  if (error) {
+    console.error("Remise en stock impossible :", error);
+    bouton.disabled = false;
+    messageCommande(id, "La remise en stock a échoué, merci de réessayer.", false);
+    return;
+  }
+  commandesGardeesVisibles.add(id);
+  await chargerCommandes();
+  if (typeof chargerListeAdmin === "function") chargerListeAdmin();
+  messageCommande(id, "Les pièces sont de nouveau en vente.", true);
 }
 
 async function enregistrerSuivi(id, bouton) {
@@ -1043,14 +1134,14 @@ async function exporter(type, bouton) {
     if (type === "commandes") {
       const { data, error } = await supabaseClient
         .from("commandes")
-        .select("id, created_at, statut, paye_le, nom_client, email_client, adresse, sous_total, mode_livraison, livraison, remise, total, transporteur, numero_suivi, expedie_le, commande_lignes(nom_produit, quantite, prix_unitaire)")
+        .select("id, created_at, statut, paye_le, nom_client, email_client, adresse, sous_total, mode_livraison, livraison, remise, total, rembourse, rembourse_le, transporteur, numero_suivi, expedie_le, commande_lignes(nom_produit, quantite, prix_unitaire)")
         .order("created_at", { ascending: false });
       if (error) throw error;
       const lignes = data.map((c) => ({
         ...c,
         articles: (c.commande_lignes || []).map((l) => `${l.nom_produit} x${l.quantite} (${l.prix_unitaire} €)`).join(" | "),
       }));
-      telecharger(`commandes-${date}.csv`, versCSV(lignes, ["id", "created_at", "statut", "paye_le", "nom_client", "email_client", "adresse", "articles", "sous_total", "mode_livraison", "livraison", "remise", "total", "transporteur", "numero_suivi", "expedie_le"]));
+      telecharger(`commandes-${date}.csv`, versCSV(lignes, ["id", "created_at", "statut", "paye_le", "nom_client", "email_client", "adresse", "articles", "sous_total", "mode_livraison", "livraison", "remise", "total", "rembourse", "rembourse_le", "transporteur", "numero_suivi", "expedie_le"]));
     } else if (type === "produits") {
       const { data, error } = await supabaseClient.from("produits").select("*").order("nom");
       if (error) throw error;

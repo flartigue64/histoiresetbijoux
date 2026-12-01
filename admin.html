@@ -34,6 +34,8 @@
   .admin-statut-payee { background: #e3f1e4; color: #2e6b3f; }
   .admin-statut-preparee { background: #f3ead8; color: #7e5f33; }
   .admin-statut-expediee { background: #e2e8f3; color: #34507a; }
+  .admin-statut-remboursee { background: #f6e3e1; color: #8a3a32; }
+  .btn-danger-outline { color: var(--danger); border-color: var(--danger); }
   .suivi-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
   .suivi-form .field label { margin-bottom: 4px; }
   .suivi-form .field input, .suivi-form .field select { padding: 9px 10px; }
@@ -219,6 +221,7 @@
               <option value="a_traiter">À préparer / à expédier</option>
               <option value="expediees">Expédiées</option>
               <option value="payees">Toutes les commandes payées</option>
+              <option value="remboursees">Remboursées</option>
               <option value="toutes">Toutes (y compris non payées)</option>
             </select>
           </div>
