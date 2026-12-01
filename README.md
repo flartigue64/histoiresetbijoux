@@ -34,6 +34,8 @@ Seuls les pages HTML, `assets/css`, `assets/js`, `sitemap.xml` et `robots.txt` s
   « Catégories » (table `categories`). Le panier et le paiement lisent les mêmes réglages.
 - **Identifiant web** : le slug d'un produit ne peut plus être modifié après sa création (il relie la
   pièce aux commandes, aux avis et aux liens déjà partagés).
+- **Messages** : chaque message du formulaire de contact est envoyé par e-mail à `EMAIL_ATELIER`
+  (fonction `notifier-message`) ; « Répondre » répond directement à la personne.
 - **Commandes** : dans l'admin, passer une commande à « Préparée » puis « Expédiée » (transporteur
   + numéro de suivi), puis « Prévenir la cliente par e-mail » : l'e-mail contient le suivi et le lien d'avis.
 - **Avis** : la cliente note ses pièces via son lien personnel ; l'avis apparaît après « Publier » dans l'admin.
@@ -60,8 +62,11 @@ Seuls les pages HTML, `assets/css`, `assets/js`, `sitemap.xml` et `robots.txt` s
 - **Supabase > Authentication > Sign In / Providers** : désactiver « Allow new users to sign up »
   (seuls les admins ont besoin d'un compte).
 - **Supabase > Authentication > Passwords** : activer la protection contre les mots de passe divulgués.
-- **EmailJS > Account > Security** : limiter les origines autorisées à l'adresse du site.
-- **Supabase > Edge Functions > Secrets** : `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SITE_URL`.
+- **EmailJS > Account > Security** : cocher « Use Private Key » (les e-mails partent uniquement du
+  serveur, le site n'envoie plus rien lui-même) et limiter les origines autorisées à l'adresse du site.
+- **Supabase > Edge Functions > Secrets** : `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SITE_URL`,
+  `EMAILJS_PRIVATE_KEY` (envoi des e-mails par le serveur) et `EMAIL_ATELIER` (adresse qui reçoit
+  les commandes et les alertes de nouveaux messages).
 - **Stripe > Paramètres > E-mails clients** : activer l'envoi des reçus (la facture PDF y est jointe).
 - **GitLab > Build > Pipeline schedules** : créer une exécution quotidienne sur `main` pour que
   le plan du site inclue les nouveaux produits.

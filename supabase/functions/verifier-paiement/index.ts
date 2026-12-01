@@ -4,13 +4,11 @@
  * Interroge Stripe directement : seul un paiement réellement encaissé renvoie paye: true.
  * Marque aussi la commande comme payée (sans risque si le webhook l'a déjà fait).
  *
- * E-mails de confirmation :
- *  - si le secret EMAILJS_PRIVATE_KEY est défini, ils sont envoyés ici par le serveur
- *    (ou l'ont déjà été par le webhook) : aucune donnée personnelle n'est renvoyée au navigateur ;
- *  - sinon (ancien fonctionnement), le récapitulatif est renvoyé UNE SEULE FOIS, au premier
- *    appel, pour que le navigateur envoie les e-mails via EmailJS.
+ * E-mails de confirmation : envoyés ici par le serveur (ou déjà par le webhook), une seule fois.
+ * Aucune donnée personnelle n'est renvoyée au navigateur ; email_ok lui dit seulement si
+ * l'e-mail est parti, pour l'annoncer ou non à la cliente.
  *
- * Secrets requis : STRIPE_SECRET_KEY — facultatif : EMAILJS_PRIVATE_KEY
+ * Secrets requis : STRIPE_SECRET_KEY, EMAILJS_PRIVATE_KEY (et EMAIL_ATELIER)
  */
 import Stripe from "npm:stripe@17";
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -68,28 +66,14 @@ Deno.serve(async (req) => {
       envoiServeur = await envoyerEmailsCommande(supabase, commandeId);
     } catch (e) {
       console.error("E-mails non envoyés depuis verifier-paiement :", e);
-      return json({ paye: true, envoyer_emails: false, email_ok: false });
+      return json({ paye: true, email_ok: false });
     }
-    if (envoiServeur) return json({ paye: true, envoyer_emails: false, email_ok: true });
+    if (envoiServeur) return json({ paye: true, email_ok: true });
 
-    // Ancien fonctionnement : on « réserve » l'envoi de façon atomique, un seul appel peut gagner.
-    const { data: commande, error: errCommande } = await supabase
-      .from("commandes")
-      .update({ email_envoye: true })
-      .eq("id", commandeId)
-      .eq("email_envoye", false)
-      .select("id, nom_client, email_client, adresse, sous_total, livraison, remise, total, mode_livraison")
-      .maybeSingle();
-    if (errCommande) throw errCommande;
-    if (!commande) return json({ paye: true, envoyer_emails: false, email_ok: true }); // déjà envoyés
-
-    const { data: lignes, error: errLignes } = await supabase
-      .from("commande_lignes")
-      .select("nom_produit, quantite, prix_unitaire")
-      .eq("commande_id", commandeId);
-    if (errLignes) throw errLignes;
-
-    return json({ paye: true, envoyer_emails: true, commande, lignes: lignes ?? [] });
+    // Envoi serveur non configuré (secret EMAILJS_PRIVATE_KEY absent) : plus d'envoi depuis le
+    // navigateur, la page annonce simplement que l'e-mail n'a pas pu partir tout de suite.
+    console.error("EMAILJS_PRIVATE_KEY manquant : e-mails de confirmation non envoyés pour", commandeId);
+    return json({ paye: true, email_ok: false });
   } catch (e) {
     console.error("verifier-paiement :", e);
     return json({ paye: false, erreur: "Vérification impossible" }, 500);

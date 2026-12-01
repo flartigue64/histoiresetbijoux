@@ -9,8 +9,8 @@
  *      commande et crée la session Stripe (le navigateur n'écrit plus rien en base).
  *   2. Redirection vers la page de paiement sécurisée Stripe.
  *   3. Au retour (?paiement=ok&session_id=...), la fonction "verifier-paiement" interroge
- *      Stripe. Si le paiement est confirmé, elle renvoie (une seule fois) le récapitulatif
- *      pour l'envoi des e-mails (EmailJS), puis on vide le panier.
+ *      Stripe et, si le paiement est confirmé, envoie les e-mails de confirmation DEPUIS LE
+ *      SERVEUR (aucune clé d'envoi dans le navigateur). On vide ensuite le panier.
  */
 
 // Livraison : REGLAGES (produits.js) vient de la table reglages_boutique, la même que celle
@@ -26,16 +26,6 @@ function calculerRemise(sousTotal) {
   if (codePromo.pourcentage) return Math.round(sousTotal * codePromo.pourcentage) / 100;
   return Math.min(Number(codePromo.montant) || 0, sousTotal);
 }
-
-/* ---------- Configuration EmailJS (clés publiques : OK côté navigateur) ----------
- * Pensez à restreindre l'usage de ces clés dans le tableau de bord EmailJS :
- * Account > Security > "Allowed origins" = adresse du site uniquement.
- */
-const EMAILJS_PUBLIC_KEY = "zwpdfuigCTIuggkSf";
-const EMAILJS_SERVICE_ID = "service_ui36rdd";
-const EMAILJS_TEMPLATE_ATELIER = "template_6sdud6j";
-const EMAILJS_TEMPLATE_CLIENT = "template_6sdud6j";
-const EMAIL_ATELIER = "lartiguefabien123@gmail.com";
 
 function rendreLignePanier(ligne) {
   const produit = trouverProduit(ligne.id);
@@ -169,51 +159,6 @@ function afficherEtat(idVisible) {
     const el = document.getElementById(id);
     if (el) el.style.display = id === idVisible ? "block" : "none";
   });
-}
-
-/* ---------- E-mails (EmailJS) ----------
- * Le modèle EmailJS doit avoir « To Email » = {{to_email}} (sinon tout part à l'atelier),
- * « Subject » = {{titre}} et commencer par {{intro}} : un seul modèle sert aux deux e-mails.
- */
-function textesEmail(destinataire, params) {
-  const ref = String(params.commande_id || "").slice(0, 8).toUpperCase();
-  return destinataire === "client"
-    ? {
-      destinataire,
-      titre: `Votre commande Histoire et bijoux ${ref} est confirmée`,
-      intro: `Bonjour ${params.nom}, merci pour votre commande ! Votre paiement a bien été reçu. Je prépare vos pièces avec soin et je vous préviens dès l'expédition.`,
-    }
-    : {
-      destinataire,
-      titre: `Nouvelle commande ${ref} de ${params.nom}`,
-      intro: `Nouvelle commande payée par ${params.nom}.`,
-    };
-}
-
-async function envoyerEmails(params) {
-  if (!window.emailjs) {
-    console.error("EmailJS n'est pas chargé.");
-    return false;
-  }
-  emailjs.init({ publicKey: EMAILJS_PUBLIC_KEY });
-  const resultats = await Promise.allSettled([
-    emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ATELIER, {
-      ...params,
-      ...textesEmail("atelier", params),
-      to_email: EMAIL_ATELIER,
-      reply_to: params.email_client,
-    }),
-    emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_CLIENT, {
-      ...params,
-      ...textesEmail("client", params),
-      to_email: params.email_client,
-      reply_to: EMAIL_ATELIER,
-    }),
-  ]);
-  resultats.forEach((r) => {
-    if (r.status === "rejected") console.error("Erreur e-mail :", r.reason);
-  });
-  return resultats.some((r) => r.status === "fulfilled");
 }
 
 /* ---------- Code promo ---------- */
@@ -378,34 +323,9 @@ async function terminerApresPaiement(sessionId) {
     return;
   }
 
-  // L'e-mail est annoncé seulement s'il est vraiment parti (email_ok absent = ancienne
-  // version du serveur : on garde l'ancien comportement).
-  let emailOk = data.email_ok !== false;
-
-  // Les e-mails ne sont envoyés qu'une fois : le serveur ne renvoie le récapitulatif qu'au premier passage.
-  if (data.envoyer_emails && data.commande) {
-    const c = data.commande;
-    const articles = (data.lignes || [])
-      .map((l) => {
-        const pu = Number(l.prix_unitaire);
-        return `- ${l.nom_produit} × ${l.quantite} (${formaterPrix(pu)} l'unité) = ${formaterPrix(pu * l.quantite)}`;
-      })
-      .join("\n");
-
-    emailOk = await envoyerEmails({
-      commande_id: c.id,
-      nom: c.nom_client,
-      email_client: c.email_client,
-      adresse: c.adresse,
-      articles: articles,
-      sous_total: formaterPrix(Number(c.sous_total)),
-      livraison: formaterPrix(Number(c.livraison)) + (c.mode_livraison ? ` (${c.mode_livraison})` : ""),
-      remise: Number(c.remise) > 0 ? `- ${formaterPrix(Number(c.remise))}` : "",
-      total: formaterPrix(Number(c.total)),
-      prefixe_test: "",
-    });
-    if (!emailOk) console.warn("Paiement confirmé, mais l'e-mail de confirmation n'a pas pu être envoyé.");
-  }
+  // Les e-mails de confirmation sont envoyés par le serveur : on annonce l'e-mail seulement
+  // s'il est vraiment parti (email_ok absent = ancienne version du serveur).
+  const emailOk = data.email_ok !== false;
 
   // Paiement confirmé : on vide le panier et on affiche le succès
   ecrirePanier([]);
