@@ -32,7 +32,7 @@ const LOT = 90; // e-mails par appel (EmailJS : environ 1 envoi par seconde, la 
 const PAUSE_MS = 1100;
 const MAX_PRODUITS = 12;
 const NOM = "Histoire et bijoux";
-const SITE = (Deno.env.get("SITE_URL") ?? "https://judit-creation-fa756b.gitlab.io").replace(/\/+$/, "");
+const SITE = (Deno.env.get("SITE_URL") ?? "https://flartigue64.github.io/histoiresetbijoux").replace(/\/+$/, "");
 const EMAIL_ATELIER = Deno.env.get("EMAIL_ATELIER") ?? "lartiguefabien123@gmail.com";
 
 const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
